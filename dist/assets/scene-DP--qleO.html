@@ -123,36 +123,14 @@
             }
         });
 
-        // Proximity-based door trigger for forest transition
+        // Proximity-based door trigger for natural forest transition
         AFRAME.registerComponent('door-proximity', {
             schema: {
                 target: { type: 'selector', default: '#door' },
-                hintDistance: { type: 'number', default: 3.5 },
-                triggerDistance: { type: 'number', default: 1.5 }
+                triggerDistance: { type: 'number', default: 1.8 }
             },
             init: function () {
                 this.triggered = false;
-                this.hintEl = null;
-                this._createHint();
-            },
-            _createHint: function () {
-                // Create a floating hint div
-                const hint = document.createElement('div');
-                hint.id = 'door-forest-hint';
-                hint.innerHTML = '▸ ENTER THE ENCHANTED FOREST';
-                hint.style.cssText = `
-                    position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%);
-                    z-index: 1500; padding: 10px 24px;
-                    background: rgba(10, 15, 30, 0.7); backdrop-filter: blur(12px);
-                    border: 1px solid rgba(68, 136, 204, 0.25); border-radius: 8px;
-                    font-family: 'Share Tech Mono', monospace; font-size: 0.75rem;
-                    letter-spacing: 0.2em; color: rgba(136, 187, 255, 0.7);
-                    text-shadow: 0 0 10px rgba(68, 136, 204, 0.4);
-                    opacity: 0; transition: opacity 0.5s ease;
-                    pointer-events: none;
-                `;
-                document.body.appendChild(hint);
-                this.hintEl = hint;
             },
             tick: function () {
                 if (this.triggered) return;
@@ -161,23 +139,25 @@
 
                 const rigPos = this.el.object3D.position;
                 const doorPos = target.object3D.position;
-                const dist = rigPos.distanceTo(doorPos);
 
-                if (dist < this.data.hintDistance && this.hintEl) {
-                    this.hintEl.style.opacity = '1';
-                } else if (this.hintEl) {
-                    this.hintEl.style.opacity = '0';
-                }
+                // Distancia horizontal plana al centro de la puerta
+                const dx = rigPos.x - doorPos.x;
+                const dz = rigPos.z - doorPos.z;
+                const dist = Math.hypot(dx, dz);
 
+                // Cuando el caballero toca / se aproxima a la puerta
                 if (dist < this.data.triggerDistance) {
                     this.triggered = true;
-                    if (this.hintEl) this.hintEl.style.opacity = '0';
-                    // Smooth transition
+                    // Transición suave idéntica a la de forest.html
                     const overlay = document.createElement('div');
-                    overlay.style.cssText = 'position:fixed;inset:0;background:#020818;z-index:10000;opacity:0;transition:opacity 0.8s ease;';
+                    overlay.style.cssText = 'position:fixed;inset:0;background:#3d2319;z-index:99999;opacity:0;pointer-events:all;transition:opacity 0.75s ease;';
                     document.body.appendChild(overlay);
-                    requestAnimationFrame(() => { overlay.style.opacity = '1'; });
-                    setTimeout(() => { window.location.href = 'forest.html'; }, 900);
+                    requestAnimationFrame(() => {
+                        overlay.style.opacity = '1';
+                    });
+                    setTimeout(() => {
+                        window.location.href = 'forest.html';
+                    }, 750);
                 }
             }
         });
@@ -512,7 +492,7 @@
         <!-- Physics Body Container -->
         <a-entity id="rig" position="0 2 0"
             dynamic-body="shape: sphere; sphereRadius: 0.5; mass: 60; angularDamping: 1.0;" character-controller
-            smart-camera="target: #rig">
+            smart-camera="target: #rig" door-proximity>
 
             <!-- Character Model -->
             <a-entity id="character" gltf-model="#character-model" rotation="0 180 0" position="0 -0.5 0"
@@ -836,14 +816,8 @@
             gltf-model="#living-room-model" position="2.5 0.1 2.5" rotation="0 90 0" scale="0.8 0.8 0.8"
             shadow="cast: true; receive: true"></a-entity>
 
-        <!-- Interaction Label (Floating Text) -->
-        <a-entity id="door-label" position="-2.5 3.2 4.9"
-            text="value: Enchanted Forest; align: center; width: 4; color: #88BBFF; shader: msdf; font: https://raw.githubusercontent.com/etiennepinchon/aframe-fonts/master/fonts/roboto/Roboto-Bold.json"
-            visible="false" look-at="#main-camera"></a-entity>
-
-        <!-- Door on Front Wall (Clickable — leads to Forest) -->
-        <a-entity id="door" class="clickable" data-path="forest-world" data-label="door-label"
-            gltf-model="#door-model" position="-2.5 0 4.9" rotation="0 180 0" scale="1 1 1"
+        <!-- Door on Front Wall (Non-clickable, proximity-based natural entry) -->
+        <a-entity id="door" gltf-model="#door-model" position="-2.5 0 4.9" rotation="0 180 0" scale="1 1 1"
             shadow="cast: true; receive: true"></a-entity>
 
     </a-scene>

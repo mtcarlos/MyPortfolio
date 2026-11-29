@@ -12,6 +12,12 @@ Estudiante de **Ingeniería de Sistemas Audiovisuales y Multimedia** con base t�
 ---
 
 ## Experiencia
+### Prácticas en Compras Indirectas — Talgo (Madrid, España)
+**11/2026 – Actualidad**  
+- Gestión y optimización de flujos de trabajo de compras indirectas, dando soporte a operaciones interdepartamentales y comunicación con proveedores.  
+- Apoyo en el seguimiento de órdenes de compra, evaluación de contratos e iniciativas de optimización de costes en servicios administrativos.  
+- Colaboración con equipos internos para garantizar el cumplimiento de las directrices corporativas de compra y una logística de suministro eficiente.  
+
 ### Profesor de ajedrez — Playedu (Pinto, Madrid)
 **16/09/2025 – 16/12/2025** :contentReference[oaicite:2]{index=2}  
 - Diseño e implementación de un currículo de ajedrez por niveles (iniciación a intermedio) para alumnado de **6 a 12 años**. :contentReference[oaicite:3]{index=3}  
@@ -40,5 +46,6 @@ Estudiante de **Ingeniería de Sistemas Audiovisuales y Multimedia** con base t�
 
 ## Habilidades
 - **Ofimática:** Microsoft Office :contentReference[oaicite:11]{index=11}  
+- **ERP / Gestión empresarial:** SAP  
 - **Programación:** Python (básico), Java (básico), JavaScript, HTML, CSS, Node.js :contentReference[oaicite:12]{index=12}  
 - **Redes / Telecomunicaciones:** conocimientos generales de networking y telecomunicaciones :contentReference[oaicite:13]{index=13}  

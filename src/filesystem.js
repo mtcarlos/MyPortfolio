@@ -68,6 +68,14 @@ export const fileSystem = {
         nameEn: "Experience",
         icon: "work_history",
         content: `
+            <h3>Prácticas en Compras Indirectas — Talgo</h3>
+            <p><strong>11/2026 – Actualidad</strong> · Madrid, España</p>
+            <ul>
+                <li>Gestión y optimización de flujos de trabajo de compras indirectas, dando soporte a operaciones interdepartamentales y comunicación con proveedores.</li>
+                <li>Apoyo en el seguimiento de órdenes de compra, evaluación de contratos e iniciativas de optimización de costes en servicios administrativos.</li>
+                <li>Colaboración con equipos internos para garantizar el cumplimiento de las directrices corporativas de compra y una logística de suministro eficiente.</li>
+            </ul>
+            <hr>
             <h3>Profesor de ajedrez — Playedu</h3>
             <p><strong>16/09/2025 – 16/12/2025</strong> · Pinto, Madrid</p>
             <ul>
@@ -78,6 +86,14 @@ export const fileSystem = {
             </ul>
         `,
         contentEn: `
+            <h3>Indirect Procurement Intern — Talgo</h3>
+            <p><strong>11/2026 – Present</strong> · Madrid, Spain</p>
+            <ul>
+                <li>Managed and streamlined indirect procurement workflows, supporting cross-departmental operations and vendor communications.</li>
+                <li>Assisted in purchase order tracking, contract evaluations, and cost optimization initiatives across administrative services.</li>
+                <li>Collaborated with internal teams to ensure compliance with corporate purchasing guidelines and efficient supply chain logistics.</li>
+            </ul>
+            <hr>
             <h3>Chess Teacher — Playedu</h3>
             <p><strong>16/09/2025 – 16/12/2025</strong> · Pinto, Madrid</p>
             <ul>
@@ -97,7 +113,51 @@ export const fileSystem = {
         name: "Proyectos",
         nameEn: "Projects",
         icon: "folder_open",
-        children: ["commander_mtg", "portfolio_vr", "curiosities"]
+        children: ["vr_code_city", "commander_mtg", "portfolio_vr", "curiosities"]
+    },
+    "vr_code_city": {
+        type: "file",
+        name: "VR Code City",
+        nameEn: "VR Code City",
+        icon: "location_city",
+        content: `
+            <h3>VR Code City: Entorno Inmersivo de Análisis de Código (TFG)</h3>
+            <p><strong>Rol:</strong> Desarrollador Principal Full-Stack y WebXR</p>
+            <p><strong>Tecnologías:</strong> WebXR, A-Frame, Three.js, JavaScript, WebRTC, Networked-Aframe, Node.js, Python (FastAPI), OpenRouter API, GitHub REST API</p>
+            <ul>
+                <li>Arquitectura y desarrollo de una plataforma web WebXR que mapea dinámicamente repositorios de GitHub en ciudades 3D interactivas mediante la metáfora "Code City", convirtiendo árboles de directorios en manzanas urbanas y métricas de código (LOC) en edificios.</li>
+                <li>Implementación de colaboración multiusuario de baja latencia, seguimiento de avatares en tiempo real (6DoF) y presencia espacial mediante WebRTC, Socket.IO y Networked-Aframe.</li>
+                <li>Desarrollo de "The Oracle", un agente de IA contextual dentro de VR basado en modelos Google Gemma vía OpenRouter y Gaze-Based RAG para inspeccionar, explicar y refactorizar código directamente mediante raycasting espacial.</li>
+                <li>Diseño de una arquitectura dual de backend: servidor Node.js/Express para entrega de recursos y señalización WebRTC, junto con un microservicio asíncrono en Python/FastAPI para clonado parcial de Git y análisis temporal de repositorios (X-Ray Mode & Time Machine).</li>
+            </ul>
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 16px;">
+                <a href="https://mtcarlos.github.io/TFG/" target="_blank" style="color: var(--mac-accent); text-decoration: none; font-weight: 500; display: inline-flex; align-items: center; gap: 6px;">
+                    <span class="material-symbols-outlined" style="font-size: 1.1rem;">public</span> Ver Demo en Vivo
+                </a>
+                <a href="https://mtcarlos.github.io/WEB-TFG/" target="_blank" style="color: var(--mac-accent); text-decoration: none; font-weight: 500; display: inline-flex; align-items: center; gap: 6px;">
+                    <span class="material-symbols-outlined" style="font-size: 1.1rem;">description</span> Web Informativa del Proyecto
+                </a>
+            </div>
+        `,
+        contentEn: `
+            <h3>VR Code City: Immersive Code Analysis Environment (Bachelor's Thesis / TFG)</h3>
+            <p><strong>Role:</strong> Lead Full-Stack & WebXR Developer</p>
+            <p><strong>Technologies:</strong> WebXR, A-Frame, Three.js, JavaScript, WebRTC, Networked-Aframe, Node.js, Python (FastAPI), OpenRouter API, GitHub REST API</p>
+            <ul>
+                <li>Architected and developed a web-based WebXR platform that dynamically maps GitHub repositories into interactive 3D cities using the "Code City" metaphor, converting directory trees into urban blocks and code metrics (LOC) into buildings.</li>
+                <li>Implemented low-latency multi-user collaboration, real-time avatar tracking (6DoF), and spatial presence using WebRTC, Socket.IO, and Networked-Aframe.</li>
+                <li>Engineered "The Oracle", an in-VR contextual AI agent leveraging Google Gemma LLMs via OpenRouter and Gaze-Based RAG to inspect, explain, and refactor code directly via spatial raycasting.</li>
+                <li>Designed a dual-backend architecture: a Node.js/Express server for asset delivery and WebRTC signaling, paired with an asynchronous Python/FastAPI microservice for partial Git cloning and temporal repository analysis (X-Ray Mode & Time Machine).</li>
+            </ul>
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 16px;">
+                <a href="https://mtcarlos.github.io/TFG/" target="_blank" style="color: var(--mac-accent); text-decoration: none; font-weight: 500; display: inline-flex; align-items: center; gap: 6px;">
+                    <span class="material-symbols-outlined" style="font-size: 1.1rem;">public</span> View Live Demo
+                </a>
+                <a href="https://mtcarlos.github.io/WEB-TFG/" target="_blank" style="color: var(--mac-accent); text-decoration: none; font-weight: 500; display: inline-flex; align-items: center; gap: 6px;">
+                    <span class="material-symbols-outlined" style="font-size: 1.1rem;">description</span> Project Website
+                </a>
+            </div>
+        `
     },
     "commander_mtg": {
         type: "file",
@@ -283,12 +343,14 @@ export const fileSystem = {
         content: `
              <div class="skills-grid">
                 <span class="skill-tag">Microsoft Office</span>
+                <span class="skill-tag">SAP</span>
                 <span class="skill-tag">Redes y Telecomunicaciones</span>
             </div>
         `,
         contentEn: `
              <div class="skills-grid">
                 <span class="skill-tag">Microsoft Office</span>
+                <span class="skill-tag">SAP</span>
                 <span class="skill-tag">Networks and Telecommunications</span>
             </div>
         `
