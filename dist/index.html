@@ -51,11 +51,11 @@
     <link rel="icon" type="image/png" href="./assets/MiLogo-CoEk_RM9.png">
     <link rel="apple-touch-icon" href="./assets/MiLogo-CoEk_RM9.png">
 
-    <!-- Precarga de recursos y siguiente escena (Punto 4) -->
+    <!-- Precarga de recursos y siguiente escena -->
     <link rel="prefetch" href="./assets/scene-DP--qleO.html">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Montserrat:wght@200;400&display=swap"
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Montserrat:wght@200;300;400;500&display=swap"
         rel="stylesheet">
 
     <!-- Datos estructurados Schema.org (JSON-LD) para Google -->
@@ -83,16 +83,19 @@
     </script>
 
     <style>
-        /* CSS Variables - PS2 Style Palette */
+        /* CSS Variables - PS2 × Modern Minimalist Palette */
         :root {
             --bg-primary: #020408;
-            --bg-secondary: #0B1320;
+            --bg-secondary: #08101E;
             --bg-tertiary: #111C2E;
-            --border-tech: #1E293B;
-            --border-light: #334155;
+            --accent-cyan: #00D8FF;
+            --accent-blue: #3B82F6;
+            --accent-amber: #FF8C42;
+            --border-tech: rgba(148, 163, 184, 0.16);
             --text-active: #F8FAFC;
             --text-inactive: #64748B;
             --font-tech: 'Share Tech Mono', monospace;
+            --font-display: 'Montserrat', sans-serif;
         }
 
         * {
@@ -106,9 +109,8 @@
             background-color: var(--bg-primary);
             color: var(--text-inactive);
             font-family: var(--font-tech);
-            -webkit-font-smoothing: none;
+            -webkit-font-smoothing: antialiased;
             -moz-osx-font-smoothing: grayscale;
-            text-rendering: crispEdges;
             overflow: hidden;
             width: 100vw;
             height: 100vh;
@@ -117,33 +119,33 @@
         }
 
         body.glitching {
-            animation: glitch-anim 0.1s infinite;
+            animation: glitch-anim 0.08s infinite;
         }
 
         @keyframes glitch-anim {
             0% {
-                filter: hue-rotate(0deg) contrast(1) brightness(1);
+                filter: hue-rotate(0deg) contrast(1.1) brightness(1.1);
                 transform: translate(0);
             }
 
             33% {
-                filter: hue-rotate(90deg) contrast(2) brightness(1.5);
-                transform: translate(-5px, 2px);
+                filter: hue-rotate(35deg) contrast(1.8) brightness(1.5);
+                transform: translate(-4px, 1px);
             }
 
             66% {
-                filter: hue-rotate(-90deg) contrast(2) brightness(0.5);
-                transform: translate(5px, -2px);
+                filter: hue-rotate(-35deg) contrast(1.8) brightness(0.8);
+                transform: translate(4px, -1px);
             }
 
             100% {
-                filter: hue-rotate(0deg) contrast(1) brightness(1);
+                filter: hue-rotate(0deg) contrast(1.1) brightness(1.1);
                 transform: translate(0);
             }
         }
 
         .power-off {
-            animation: crt-off 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+            animation: crt-off 0.42s cubic-bezier(0.23, 1, 0.32, 1) forwards;
         }
 
         @keyframes crt-off {
@@ -154,14 +156,14 @@
             }
 
             40% {
-                transform: scale(1, 0.005);
+                transform: scale(1, 0.004);
                 opacity: 1;
                 filter: brightness(10) contrast(5);
                 background: white;
             }
 
             70% {
-                transform: scale(0, 0.005);
+                transform: scale(0, 0.004);
                 opacity: 1;
                 background: white;
             }
@@ -172,19 +174,42 @@
             }
         }
 
-        /* Ambient Dither / Grid Overlay */
+        /* Subtle Ambient Scanline / Dither Overlay */
         #crt-overlay {
             position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
+            inset: 0;
             pointer-events: none;
             z-index: 100;
             background-image:
-                linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+                linear-gradient(rgba(255, 255, 255, 0.012) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.01) 1px, transparent 1px);
             background-size: 4px 4px;
+        }
+
+        /* Cinematic Letterbox Bars (Subtle game-title framing) */
+        .letterbox-bar {
+            position: fixed;
+            left: 0;
+            right: 0;
+            height: 22px;
+            background: linear-gradient(to bottom, rgba(2, 4, 8, 0.92), transparent);
+            pointer-events: none;
+            z-index: 45;
+            transition: height 1.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.8s ease;
+        }
+
+        .letterbox-bar.top {
+            top: 0;
+        }
+
+        .letterbox-bar.bottom {
+            bottom: 0;
+            background: linear-gradient(to top, rgba(2, 4, 8, 0.92), transparent);
+        }
+
+        body.transitioning .letterbox-bar {
+            height: 11vh;
+            background: #020408;
         }
 
         /* Main Layout */
@@ -198,313 +223,524 @@
         #canvas-container {
             position: absolute;
             inset: 0;
-            background: radial-gradient(circle at center, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+            background: radial-gradient(circle at 50% 45%, #071122 0%, var(--bg-primary) 75%);
             z-index: 1;
+            cursor: grab;
         }
 
-        /* Press Start Screen */
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+
+        /* ============================================
+           PRESS ANY BUTTON — Editorial Game Title Screen
+           ============================================ */
         #press-start-screen {
-            position: absolute;
-            top: 0;
-            right: 0;
-            bottom: 0;
-            left: 40%;
+            position: fixed;
+            inset: 0;
             display: flex;
             flex-direction: column;
-            justify-content: center;
+            justify-content: space-between;
             align-items: center;
+            padding: 7vh 2rem 11vh;
             z-index: 50;
             background: transparent;
-            transition: opacity 0.8s ease;
+            pointer-events: none;
+            transition: opacity 0.9s cubic-bezier(0.16, 1, 0.3, 1), transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
         }
 
-        .main-logo {
-            max-width: 500px;
-            width: 85%;
+        #press-start-screen.hidden {
+            opacity: 0;
+            transform: scale(1.03);
+        }
+
+        .title-hero {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 0.75rem;
+            opacity: 0;
+            transform: translateY(-12px);
+            animation: hero-enter 1.4s cubic-bezier(0.16, 1, 0.3, 1) 0.4s forwards;
+        }
+
+        @keyframes hero-enter {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .title-sigil {
+            width: 44px;
             height: auto;
-            margin-bottom: 2rem;
-            /* Y2K glowing effect for the image logo */
-            filter: drop-shadow(0 0 15px rgba(248, 250, 252, 0.4));
+            opacity: 0.78;
+            filter: drop-shadow(0 0 14px rgba(59, 130, 246, 0.45));
+            margin-bottom: 0.35rem;
+        }
+
+        .title-kicker {
+            font-family: var(--font-tech);
+            font-size: 0.68rem;
+            letter-spacing: 0.45em;
+            color: rgba(147, 197, 253, 0.55);
+            text-transform: uppercase;
+        }
+
+        .title-name {
+            font-family: var(--font-display);
+            font-weight: 200;
+            font-size: clamp(1.4rem, 2.8vw, 2.35rem);
+            letter-spacing: 0.52em;
+            padding-left: 0.52em;
+            color: rgba(248, 250, 252, 0.92);
+            text-transform: uppercase;
+            text-shadow: 0 0 28px rgba(59, 130, 246, 0.25);
+        }
+
+        .title-rule {
+            width: 72px;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(0, 216, 255, 0.55), transparent);
+            margin-top: 0.25rem;
+        }
+
+        .press-start-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.65rem;
+            pointer-events: auto;
+            cursor: pointer;
         }
 
         .press-start-text {
-            position: fixed;
-            bottom: 15%;
-            left: 50%;
-            transform: translateX(-50%);
-            font-family: 'Montserrat', sans-serif;
+            font-family: var(--font-display);
             font-weight: 200;
-            /* Ultra fina */
-            font-size: 1.1rem;
+            font-size: 1rem;
             color: var(--text-active);
-            letter-spacing: 0.5em;
-            /* Súper espaciada */
+            letter-spacing: 0.52em;
+            padding-left: 0.52em;
             text-transform: uppercase;
-            cursor: pointer;
-            opacity: 0.8;
-            animation: breath-text 3s ease-in-out infinite;
+            animation: breath-text 3.2s ease-in-out infinite;
+        }
+
+        .press-start-sub {
+            font-family: var(--font-tech);
+            font-size: 0.65rem;
+            letter-spacing: 0.32em;
+            color: rgba(148, 163, 184, 0.48);
+            text-transform: uppercase;
         }
 
         @keyframes breath-text {
-
-            0%,
-            100% {
-                opacity: 0.3;
+            0%, 100% {
+                opacity: 0.35;
+                text-shadow: 0 0 0 rgba(255, 255, 255, 0);
             }
-
             50% {
-                opacity: 0.9;
-                text-shadow: 0 0 10px rgba(255, 255, 255, 0.4);
+                opacity: 0.96;
+                text-shadow: 0 0 14px rgba(0, 216, 255, 0.45);
             }
         }
 
-        /* Navigation Menu */
+        /* ============================================
+           BRAND HEADER (Visible once menu opens)
+           ============================================ */
+        #brand-corner {
+            position: fixed;
+            top: 2.2rem;
+            left: 3.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.9rem;
+            z-index: 30;
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(-10px);
+            transition: opacity 1s ease 0.6s, transform 1s cubic-bezier(0.16, 1, 0.3, 1) 0.6s;
+        }
+
+        #brand-corner.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        #brand-corner img {
+            width: 28px;
+            height: auto;
+            opacity: 0.85;
+            filter: drop-shadow(0 0 10px rgba(0, 216, 255, 0.35));
+        }
+
+        .brand-meta {
+            display: flex;
+            flex-direction: column;
+            gap: 0.15rem;
+        }
+
+        .brand-title {
+            font-family: var(--font-display);
+            font-weight: 300;
+            font-size: 0.78rem;
+            letter-spacing: 0.34em;
+            color: rgba(248, 250, 252, 0.88);
+            text-transform: uppercase;
+        }
+
+        .brand-status {
+            font-family: var(--font-tech);
+            font-size: 0.62rem;
+            letter-spacing: 0.24em;
+            color: rgba(0, 216, 255, 0.62);
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+        }
+
+        .status-dot {
+            width: 5px;
+            height: 5px;
+            border-radius: 50%;
+            background: var(--accent-cyan);
+            box-shadow: 0 0 8px var(--accent-cyan);
+            animation: status-pulse 2.2s ease-in-out infinite;
+        }
+
+        @keyframes status-pulse {
+            0%, 100% { opacity: 0.45; }
+            50% { opacity: 1; }
+        }
+
+        /* ============================================
+           NAVIGATION MENU (Right Third)
+           ============================================ */
         #menu-container {
-            position: absolute;
-            right: 8%;
+            position: fixed;
+            right: 7.5%;
             top: 50%;
             display: flex;
             flex-direction: column;
             justify-content: center;
-            z-index: 10;
+            z-index: 20;
 
-            /* Initial hidden state for the Boot Sequence */
             opacity: 0;
             pointer-events: none;
-            transform: translateY(-50%) translateX(100px);
-            transition: opacity 1s ease 0.5s, transform 1s cubic-bezier(0.16, 1, 0.3, 1) 0.5s;
+            transform: translateY(-50%) translateX(80px);
+            transition: opacity 0.9s ease 0.35s, transform 1s cubic-bezier(0.16, 1, 0.3, 1) 0.35s;
         }
 
         #menu-container.visible {
             opacity: 1;
-            pointer-events: all;
+            pointer-events: auto;
             transform: translateY(-50%) translateX(0);
         }
 
         nav {
             display: flex;
             flex-direction: column;
-            gap: 0.5rem;
-            transition: opacity 0.8s ease;
+            gap: 0.65rem;
+            transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        nav.dimmed {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateX(28px);
         }
 
         .menu-item {
-            font-family: 'Montserrat', sans-serif;
+            position: relative;
+            font-family: var(--font-display);
             font-weight: 200;
-            font-size: 1.4rem;
-            color: rgba(255, 255, 255, 0.4);
-            cursor: default;
+            font-size: clamp(1.05rem, 1.5vw, 1.38rem);
+            color: rgba(255, 255, 255, 0.38);
+            cursor: pointer;
             display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            padding: 1rem;
-            transition: all 0.5s cubic-bezier(0.25, 1, 0.5, 1);
-            letter-spacing: 0.2em;
+            flex-direction: column;
+            align-items: flex-end;
+            padding: 0.9rem 1.4rem 0.9rem 1rem;
+            transition: all 0.45s cubic-bezier(0.25, 1, 0.5, 1);
+            letter-spacing: 0.22em;
             text-transform: uppercase;
-            filter: blur(2.5px);
-            transform: scale(0.95);
+            filter: blur(1.4px);
+            transform: scale(0.96);
+        }
+
+        .menu-item::after {
+            content: '';
+            position: absolute;
+            right: 0;
+            top: 50%;
+            transform: translateY(-50%) scaleY(0);
+            width: 2px;
+            height: 62%;
+            background: linear-gradient(180deg, transparent, var(--accent-cyan), transparent);
+            box-shadow: 0 0 12px var(--accent-cyan);
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .menu-item-sub {
+            font-family: var(--font-tech);
+            font-size: 0.62rem;
+            letter-spacing: 0.28em;
+            color: rgba(0, 216, 255, 0.72);
+            margin-top: 0.3rem;
+            opacity: 0;
+            transform: translateY(-4px);
+            transition: opacity 0.35s ease, transform 0.35s ease;
         }
 
         .menu-item.active {
             color: #fff;
             filter: blur(0px);
-            transform: scale(1);
-            letter-spacing: 0.35em;
-            text-shadow: 0 0 15px rgba(255, 255, 255, 0.5);
+            transform: scale(1) translateX(-6px);
+            letter-spacing: 0.34em;
+            text-shadow: 0 0 18px rgba(0, 216, 255, 0.38);
         }
 
-
-
-        @keyframes pulse-cursor {
-
-            0%,
-            100% {
-                opacity: 1;
-            }
-
-            50% {
-                opacity: 0;
-            }
+        .menu-item.active::after {
+            transform: translateY(-50%) scaleY(1);
         }
 
-        /* Cinematic Diegetic Info Panels (Typography in space) */
+        .menu-item.active .menu-item-sub {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* ============================================
+           DIEGETIC INFO PANELS (Cleanly decoupled from #menu-container)
+           ============================================ */
         .info-panel {
-            position: absolute;
-            top: 35%;
-            left: 8%;
-            width: 400px;
+            position: fixed;
+            top: 50%;
+            right: 8%;
+            width: min(420px, 86vw);
+            transform: translateY(-50%) translateX(24px);
             opacity: 0;
             pointer-events: none;
-            transition: opacity 0.3s ease-out;
-            /* Rápido al desaparecer */
-            font-family: 'Montserrat', sans-serif;
-            z-index: 20;
+            transition: opacity 0.35s ease-out, transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+            font-family: var(--font-display);
+            z-index: 25;
+            padding-left: 1.8rem;
+            border-left: 1px solid rgba(0, 216, 255, 0.28);
         }
 
         .info-panel.visible {
             opacity: 1;
             pointer-events: auto;
-            transition: opacity 1.2s ease-in-out;
-            /* Lento y cinemático al aparecer */
+            transform: translateY(-50%) translateX(0);
+            transition: opacity 0.85s ease-out 0.12s, transform 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.12s;
+        }
+
+        .panel-kicker {
+            font-family: var(--font-tech);
+            font-size: 0.66rem;
+            letter-spacing: 0.34em;
+            color: rgba(0, 216, 255, 0.7);
+            text-transform: uppercase;
+            margin-bottom: 0.45rem;
         }
 
         .panel-header {
-            font-size: 1.8rem;
+            font-size: 1.65rem;
             font-weight: 200;
-            letter-spacing: 0.4em;
+            letter-spacing: 0.38em;
             color: #fff;
-            margin-bottom: 2.5rem;
+            margin-bottom: 2rem;
             text-transform: uppercase;
-            text-shadow: 0 0 10px rgba(255, 255, 255, 0.2);
+            text-shadow: 0 0 14px rgba(255, 255, 255, 0.22);
         }
 
         .panel-body {
             display: flex;
             flex-direction: column;
-            gap: 1.5rem;
+            gap: 1.35rem;
         }
 
         .info-row {
             display: flex;
             flex-direction: column;
-            gap: 0.2rem;
+            gap: 0.25rem;
         }
 
         .info-label {
+            font-family: var(--font-tech);
             font-size: 0.7rem;
-            font-weight: 200;
-            letter-spacing: 0.3em;
-            color: rgba(255, 255, 255, 0.4);
+            letter-spacing: 0.28em;
+            color: rgba(148, 163, 184, 0.65);
+            text-transform: uppercase;
         }
 
         .info-value {
-            font-size: 1.1rem;
-            font-weight: 400;
-            letter-spacing: 0.15em;
-            color: #fff;
-            text-shadow: 0 0 5px rgba(255, 255, 255, 0.3);
+            font-size: 1.02rem;
+            font-weight: 300;
+            letter-spacing: 0.16em;
+            color: #F8FAFC;
+            text-shadow: 0 0 8px rgba(255, 255, 255, 0.2);
         }
 
+        .panel-return-hint {
+            margin-top: 2.2rem;
+            font-family: var(--font-tech);
+            font-size: 0.68rem;
+            letter-spacing: 0.26em;
+            color: rgba(148, 163, 184, 0.55);
+            text-transform: uppercase;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            cursor: pointer;
+            transition: color 0.25s ease;
+        }
 
+        .panel-return-hint:hover {
+            color: var(--accent-cyan);
+        }
 
-        /* Y2K PlayStation HUD Footer */
+        /* ============================================
+           Y2K PLAYSTATION HUD FOOTER (Bottom Right)
+           ============================================ */
         .hud-footer {
-            position: absolute;
-            bottom: 2.5rem;
-            right: 4rem;
+            position: fixed;
+            bottom: 2.3rem;
+            right: 3.5rem;
             display: flex;
             align-items: center;
-            gap: 1.5rem;
-            z-index: 10;
-
-            /* Initial hidden state */
+            gap: 1.6rem;
+            z-index: 30;
             opacity: 0;
             pointer-events: none;
-            transform: translateY(20px);
-            transition: opacity 1s ease 0.8s, transform 1s cubic-bezier(0.16, 1, 0.3, 1) 0.8s;
+            transform: translateY(16px);
+            transition: opacity 0.9s ease 0.65s, transform 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.65s;
         }
 
         .hud-footer.visible {
             opacity: 1;
-            pointer-events: all;
             transform: translateY(0);
         }
 
         .hud-item {
             display: flex;
             align-items: center;
-            gap: 0.6rem;
-            font-size: 0.9rem;
-            letter-spacing: 0.2em;
+            gap: 0.55rem;
+            font-family: var(--font-tech);
+            font-size: 0.72rem;
+            letter-spacing: 0.22em;
             text-transform: uppercase;
+            color: rgba(148, 163, 184, 0.7);
         }
 
-        .ps-icon {
-            width: 1.5rem;
-            height: 1.5rem;
-            filter: drop-shadow(0 0 6px currentColor);
+        .ps-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 1.35rem;
+            height: 1.35rem;
+            padding: 0 0.3rem;
+            border-radius: 50%;
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            font-size: 0.68rem;
+            line-height: 1;
         }
 
-        .ps-cross {
+        .ps-badge.cross {
+            border-color: rgba(125, 165, 255, 0.65);
             color: #7da5ff;
-            /* PlayStation Blue */
+            box-shadow: 0 0 10px rgba(125, 165, 255, 0.28);
         }
 
-        .ps-dpad {
-            color: var(--text-inactive);
-        }
-
-        .ps-analog {
-            color: var(--text-inactive);
+        .ps-badge.key {
+            border-radius: 4px;
+            font-size: 0.62rem;
+            padding: 0 0.42rem;
+            color: rgba(248, 250, 252, 0.8);
         }
 
         .hud-item .action {
-            color: var(--text-active);
-            text-shadow: 0 0 8px rgba(248, 250, 252, 0.5);
+            color: rgba(248, 250, 252, 0.86);
         }
 
         /* Quick Actions (Bottom Left) */
         #quick-actions {
-            position: absolute;
-            bottom: 2.5rem;
-            left: 4rem;
+            position: fixed;
+            bottom: 2.3rem;
+            left: 3.5rem;
             display: flex;
-            gap: 1.5rem;
+            align-items: center;
+            gap: 1.35rem;
             z-index: 60;
             opacity: 0;
             pointer-events: none;
-            transform: translateY(20px);
-            transition: opacity 1s ease 0.8s, transform 1s cubic-bezier(0.16, 1, 0.3, 1) 0.8s;
+            transform: translateY(16px);
+            transition: opacity 0.9s ease 0.65s, transform 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.65s;
         }
 
         #quick-actions.visible {
             opacity: 1;
-            pointer-events: all;
+            pointer-events: auto;
             transform: translateY(0);
         }
 
         .action-icon {
-            width: 1.5rem;
-            height: 1.5rem;
-            color: var(--text-inactive);
+            width: 1.35rem;
+            height: 1.35rem;
+            color: rgba(148, 163, 184, 0.72);
             cursor: pointer;
-            pointer-events: all;
+            pointer-events: auto;
             transition: color 0.3s ease, transform 0.3s ease, filter 0.3s ease;
         }
 
         .action-icon:hover {
             color: var(--text-active);
-            transform: scale(1.1);
-            filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.5));
+            transform: scale(1.12);
+            filter: drop-shadow(0 0 8px rgba(0, 216, 255, 0.6));
+        }
+
+        /* Subtle Interactive Toast (for Sword Easter Egg / Orbit Hint) */
+        #relic-toast {
+            position: fixed;
+            bottom: 5.5rem;
+            left: 50%;
+            transform: translateX(-50%) translateY(10px);
+            font-family: var(--font-tech);
+            font-size: 0.72rem;
+            letter-spacing: 0.3em;
+            text-transform: uppercase;
+            color: rgba(248, 250, 252, 0.9);
+            padding: 0.55rem 1.2rem;
+            border: 1px solid rgba(0, 216, 255, 0.32);
+            background: rgba(2, 6, 14, 0.65);
+            backdrop-filter: blur(8px);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 40;
+            transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            text-shadow: 0 0 10px rgba(0, 216, 255, 0.45);
+        }
+
+        #relic-toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
         }
 
         /* Loader */
         #loader {
             position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
+            inset: 0;
             background-color: var(--bg-primary);
             z-index: 1000;
             display: flex;
             flex-direction: column;
             justify-content: center;
             align-items: center;
-            transition: opacity 0.5s ease;
-        }
-
-        .bios-text {
-            color: var(--text-active);
-            font-size: 1.2rem;
-            margin-bottom: 1rem;
-            letter-spacing: 0.2em;
+            transition: opacity 0.6s ease;
         }
 
         .logo-loader-container {
             position: relative;
-            width: 160px;
-            /* Tamaño elegante para la firma */
+            width: 150px;
             margin-bottom: 2rem;
         }
 
@@ -516,7 +752,6 @@
 
         .logo-base {
             opacity: 0.08;
-            /* Muy sutil en el fondo, desaturado si quieres */
             filter: grayscale(100%);
         }
 
@@ -525,20 +760,50 @@
             top: 0;
             left: 0;
             clip-path: inset(100% 0 0 0);
-            /* Empieza recortado por completo desde arriba */
             transition: clip-path 0.15s ease-out;
-            /* Suaviza el salto de progreso */
-            filter: drop-shadow(0 0 15px rgba(255, 255, 255, 0.4));
-            /* Brillo poético */
+            filter: drop-shadow(0 0 16px rgba(0, 216, 255, 0.45));
         }
 
         .bios-text-loader {
-            font-size: 0.75rem;
-            letter-spacing: 0.25em;
-            color: rgba(255, 255, 255, 0.25);
+            font-size: 0.74rem;
+            letter-spacing: 0.28em;
+            color: rgba(255, 255, 255, 0.35);
             text-transform: uppercase;
         }
+
+        @media (max-width: 768px) {
+            #brand-corner {
+                top: 1.5rem;
+                left: 1.5rem;
+            }
+            #menu-container {
+                right: 6%;
+                top: auto;
+                bottom: 14%;
+                transform: translateX(40px);
+            }
+            #menu-container.visible {
+                transform: translateX(0);
+            }
+            .info-panel {
+                right: 7%;
+                top: auto;
+                bottom: 14%;
+                transform: translateY(16px);
+            }
+            .info-panel.visible {
+                transform: translateY(0);
+            }
+            .hud-footer {
+                display: none;
+            }
+            #quick-actions {
+                left: 1.5rem;
+                bottom: 1.6rem;
+            }
+        }
     </style>
+
     <!-- Setup para cargar Three.js como módulos estáticos desde CDN -->
 
     <script type="importmap">
@@ -549,90 +814,153 @@
             }
         }
     </script>
-  <script type="module" crossorigin src="./assets/main-D0HRT1pe.js"></script>
+  <script type="module" crossorigin src="./assets/main-Et7MxSyD.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-B5Qt9EMX.js">
-  <link rel="modulepreload" crossorigin href="./assets/UnrealBloomPass-Dlp1tkjT.js">
+  <link rel="modulepreload" crossorigin href="./assets/UnrealBloomPass-CE8HX2_M.js">
 </head>
 
 <body>
     <div id="crt-overlay"></div>
+    <div class="letterbox-bar top"></div>
+    <div class="letterbox-bar bottom"></div>
 
     <div id="loader">
         <div class="logo-loader-container">
             <img src="./assets/MiLogo-CoEk_RM9.png" class="logo-base" alt="Loading Base">
-            <!-- La imagen "fill" se recorta con CSS desde JS -->
             <img src="./assets/MiLogo-CoEk_RM9.png" class="logo-fill" id="logo-fill" alt="Loading Progress">
         </div>
-        <div class="bios-text-loader" id="loading-text">LOADING ENVIRONMENT...</div>
+        <div class="bios-text-loader" id="loading-text">INITIALIZING ARCHIVE...</div>
     </div>
 
+    <!-- Editorial Title Screen (Before Pressing Start) -->
     <div id="press-start-screen">
-        <div class="press-start-text">PRESS ANY BUTTON</div>
+        <div class="title-hero">
+            <img src="./assets/MiLogo-CoEk_RM9.png" class="title-sigil" alt="Carlos Malagón Crest">
+            <div class="title-kicker">INTERACTIVE 3D ARCHIVE // VER 2.6</div>
+            <div class="title-name">CARLOS MALAGÓN</div>
+            <div class="title-rule"></div>
+        </div>
+
+        <div class="press-start-wrap" id="press-start-trigger">
+            <div class="press-start-text">PRESS ANY BUTTON</div>
+            <div class="press-start-sub">CLICK OR PRESS ANY KEY TO WAKE SYSTEM</div>
+        </div>
     </div>
+
+    <!-- Corner Brand Identity (Visible in Menu Mode) -->
+    <div id="brand-corner">
+        <img src="./assets/MiLogo-CoEk_RM9.png" alt="Logo">
+        <div class="brand-meta">
+            <div class="brand-title">CARLOS MALAGÓN</div>
+            <div class="brand-status"><span class="status-dot"></span>SYSTEM ONLINE // 3D ARCHIVE</div>
+        </div>
+    </div>
+
+    <div id="relic-toast"></div>
 
     <main>
         <div id="canvas-container"></div>
 
+        <!-- Right-Side Navigation Menu -->
         <div id="menu-container">
             <nav id="main-menu">
                 <div class="menu-item active" data-action="start">
-                    START EXPERIENCE
+                    <span>START EXPERIENCE</span>
+                    <span class="menu-item-sub">01 // ENTER 3D STUDIO</span>
                 </div>
                 <div class="menu-item" data-action="controls">
-                    CONTROLS / GUIDE
+                    <span>CONTROLS / GUIDE</span>
+                    <span class="menu-item-sub">02 // SYSTEM INPUTS</span>
                 </div>
                 <div class="menu-item" data-action="archive">
-                    ARCHIVE / ABOUT
+                    <span>ARCHIVE / ABOUT</span>
+                    <span class="menu-item-sub">03 // PILOT DOSSIER</span>
                 </div>
             </nav>
+        </div>
 
-
-
-            <div id="panel-controls" class="info-panel">
-                <div class="panel-header">Controls</div>
-                <div class="panel-body">
-                    <div class="info-row"><span class="info-label">[ W A S D ]</span><span class="info-value">MOVE
-                            CHARACTER</span></div>
-                    <div class="info-row"><span class="info-label">[ MOUSE DRAG ]</span><span class="info-value">CAMERA
-                            ORBIT</span></div>
-                    <div class="info-row"><span class="info-label">[ L CLICK ]</span><span
-                            class="info-value">INTERACT</span></div>
+        <!-- Decoupled Cinematic Info Panels (Clean right-side framing opposite the knight) -->
+        <div id="panel-controls" class="info-panel">
+            <div class="panel-kicker">SYSTEM // INPUT MAPPING</div>
+            <div class="panel-header" data-decode="CONTROLS">CONTROLS</div>
+            <div class="panel-body">
+                <div class="info-row">
+                    <span class="info-label">[ W A S D / ARROWS ]</span>
+                    <span class="info-value">MOVE CHARACTER IN STUDIO</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">[ MOUSE DRAG ]</span>
+                    <span class="info-value">FREE 360° CAMERA ORBIT</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">[ LEFT CLICK ]</span>
+                    <span class="info-value">INTERACT WITH OBJECTS &amp; MONOLITHS</span>
                 </div>
             </div>
+            <div class="panel-return-hint" data-close-panel>← [ ESC / CLICK TO RETURN ]</div>
+        </div>
 
-            <div id="panel-archive" class="info-panel">
-                <div class="panel-header">Profile</div>
-                <div class="panel-body">
-                    <div class="info-row"><span class="info-label">NAME</span><span class="info-value">CARLOS
-                            MALAGÓN</span></div>
-                    <div class="info-row"><span class="info-label">CLASS</span><span class="info-value">CREATIVE
-                            TECHNOLOGIST</span></div>
-                    <div class="info-row"><span class="info-label">SPEC</span><span class="info-value">UI/UX & 3D
-                            EXPERIENCES</span></div>
+        <div id="panel-archive" class="info-panel">
+            <div class="panel-kicker">DOSSIER // IDENTITY</div>
+            <div class="panel-header" data-decode="PROFILE">PROFILE</div>
+            <div class="panel-body">
+                <div class="info-row">
+                    <span class="info-label">NAME</span>
+                    <span class="info-value">CARLOS MALAGÓN TENORIO</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">CLASS</span>
+                    <span class="info-value">CREATIVE TECHNOLOGIST &amp; ENGINEER</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">SPECIALIZATION</span>
+                    <span class="info-value">UI/UX · WEBXR · 3D EXPERIENCES</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">LOCATION</span>
+                    <span class="info-value">MADRID, SPAIN</span>
                 </div>
             </div>
-        </div> <!-- Cerramos el menu-container correctamente -->
+            <div class="panel-return-hint" data-close-panel>← [ ESC / CLICK TO RETURN ]</div>
+        </div>
 
+        <!-- Quick Actions (Bottom Left) -->
         <div id="quick-actions">
-            <svg id="toggle-sound" class="action-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
+            <svg id="toggle-sound" class="action-icon" title="Toggle Audio" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
                 fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                 <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
                 <path id="sound-waves" d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
                 <line id="sound-mute-line" x1="1" y1="1" x2="23" y2="23" style="display:none; stroke-width: 2;"></line>
             </svg>
 
-            <svg id="toggle-menu" class="action-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+            <svg id="toggle-menu" class="action-icon" title="Toggle HUD (Photo Mode)" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
                 stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                 <circle cx="12" cy="12" r="3"></circle>
                 <line id="menu-hidden-line" x1="1" y1="1" x2="23" y2="23" style="display:none; stroke-width: 2;"></line>
             </svg>
         </div>
+
+        <!-- Y2K PlayStation Style HUD Footer (Bottom Right) -->
+        <div class="hud-footer" id="hud-footer">
+            <div class="hud-item">
+                <span class="ps-badge key">↑↓</span>
+                <span class="action">NAVIGATE</span>
+            </div>
+            <div class="hud-item">
+                <span class="ps-badge cross">✕</span>
+                <span class="action">SELECT</span>
+            </div>
+            <div class="hud-item">
+                <span class="ps-badge key">DRAG</span>
+                <span class="action">ORBIT</span>
+            </div>
+        </div>
     </main>
 
     <audio id="bg-music" src="assets/music/The Hush of the Game.mp3" loop preload="auto"></audio>
 
-    <!-- JS Logic -->
+    <!-- JS Logic -->
 </body>
 
 </html>

@@ -829,7 +829,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const arcadeWindow = document.querySelector('.arcade-screen-container');
     let isArcadeDragging = false;
     let arcadeInitialX = 0, arcadeInitialY = 0;
-    
+
     // Using globals: let arcadeCurrentX = 0, arcadeCurrentY = 0; already declared above or implicitly.
     // Actually wait, let's declare them here if they aren't declared, but I'll make sure they exist globally
     // for openArcadeSystem to reset them.
@@ -907,7 +907,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Ambient Audio Logic ---
     const ambientAudio = document.getElementById('ambient-audio');
     let isAmbientPlaying = false;
-    
+
     // Set audio volume if needed (though volume attribute doesn't work consistently across browsers on audio element)
     if (ambientAudio) {
         ambientAudio.volume = 0.3;
