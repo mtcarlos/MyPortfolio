@@ -11,6 +11,33 @@ if (typeof window.__AAA_LANDING_CLEANUP__ === 'function') {
     try { window.__AAA_LANDING_CLEANUP__(); } catch (_) {}
 }
 
+// ============================================================
+// 0. DEVICE PROFILE: REDUCED MOTION, TOUCH, PORTRAIT & ADAPTIVE QUALITY
+// ============================================================
+const prefersReducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+const isCoarsePointer = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+const motionScale = prefersReducedMotion ? 0.3 : 1.0;
+const isPortraitView = () => (window.innerWidth / Math.max(1, window.innerHeight)) < 0.9;
+const menuOffsetX = () => (isPortraitView() ? 0.0 : 0.18);
+const panelOffsetX = () => (isPortraitView() ? 0.0 : -0.18);
+
+// Render-resolution tiers (fraction of device pixel ratio). Touch devices start one tier lower.
+const BASE_PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 1.65);
+const QUALITY_TIERS = [1.0, 0.85, 0.72, 0.6];
+let qualityTier = isCoarsePointer ? 1 : 0;
+let qualityCeilingTier = 0; // best tier still allowed after a failed upgrade attempt
+
+function ensureCinemaFade() {
+    let el = document.getElementById('cinema-fade');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'cinema-fade';
+        el.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(el);
+    }
+    return el;
+}
+
 // Decouple info panels from #menu-container into <main> so left: 9% frames cleanly in negative space
 const mainEl = document.querySelector('main');
 const panelControlsEl = document.getElementById('panel-controls');
@@ -31,12 +58,124 @@ let isAudioInitialized = false;
 let isMuted = false;
 let abyssResonanceFilter = null;
 let abyssResonanceGain = null;
+let masterFocusFilter = null;
+let noiseBuffer = null;
+let targetMusicBaseVol = 0.40;
+let isMusicRoutedToWebAudio = false;
 
 function initAudio() {
     if (isAudioInitialized || !AudioContextClass) return;
     audioCtx = new AudioContextClass();
     isAudioInitialized = true;
+
+    // Master adaptive low-pass focus bus (opens wide in main menu; muffles intimately in close-up panels)
+    masterFocusFilter = audioCtx.createBiquadFilter();
+    masterFocusFilter.type = 'lowpass';
+    masterFocusFilter.frequency.value = 18000;
+    masterFocusFilter.Q.value = 0.65;
+    masterFocusFilter.connect(audioCtx.destination);
+
+    // Pre-generate 1.2s soft noise buffer for synthesized cinema camera air-whooshes
+    const sampleRate = audioCtx.sampleRate;
+    const len = Math.floor(sampleRate * 1.2);
+    noiseBuffer = audioCtx.createBuffer(1, len, sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        // Brown/pinkish warm cinema air noise (never harsh static)
+        lastOut = (lastOut + 0.045 * white) / 1.045;
+        data[i] = lastOut * 2.8;
+    }
+
+    // Route <audio id="bg-music"> through masterFocusFilter on HTTP/HTTPS static hosts (safe fallback on file://)
+    if (window.location.protocol !== 'file:') {
+        const bgMusic = document.getElementById('bg-music');
+        if (bgMusic) {
+            try {
+                const mediaSrc = audioCtx.createMediaElementSource(bgMusic);
+                mediaSrc.connect(masterFocusFilter);
+                isMusicRoutedToWebAudio = true;
+            } catch (_) {
+                isMusicRoutedToWebAudio = false;
+            }
+        }
+    }
+
     startBackgroundDrone();
+}
+
+function setAudioPanelFocus(inCloseUpPanel) {
+    targetMusicBaseVol = inCloseUpPanel ? 0.25 : 0.40;
+    const bgMusic = document.getElementById('bg-music');
+    if (bgMusic && !isTransitioningToScene && bgMusic.volume > 0.05) {
+        bgMusic.volume = isMusicRoutedToWebAudio ? 0.40 : targetMusicBaseVol;
+    }
+    if (audioCtx && masterFocusFilter && audioCtx.state === 'running') {
+        const t = audioCtx.currentTime;
+        const cutoff = inCloseUpPanel ? 620 : 18000;
+        masterFocusFilter.frequency.setTargetAtTime(cutoff, t, 0.22);
+    }
+}
+
+function playCameraWhoosh(zoomIn = true) {
+    if (!audioCtx || audioCtx.state !== 'running' || isMuted || !noiseBuffer) return;
+    const t = audioCtx.currentTime;
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuffer;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.45;
+    const fStart = zoomIn ? 130 : 390;
+    const fPeak  = zoomIn ? 420 : 210;
+    const fEnd   = zoomIn ? 160 : 115;
+    filter.frequency.setValueAtTime(fStart, t);
+    filter.frequency.exponentialRampToValueAtTime(fPeak, t + 0.20);
+    filter.frequency.exponentialRampToValueAtTime(fEnd, t + 0.56);
+
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.0005, t);
+    gain.gain.linearRampToValueAtTime(0.065, t + 0.16);
+    gain.gain.exponentialRampToValueAtTime(0.0005, t + 0.58);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    src.start(t);
+    src.stop(t + 0.60);
+}
+
+function playSwordResonanceChime(isFullClick = false) {
+    if (!audioCtx || isMuted) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (audioCtx.state !== 'running') return;
+
+    const t = audioCtx.currentTime;
+    const partials = isFullClick
+        ? [
+            { freq: 987.77, amp: 0.045, dur: 0.95 }, // B5 forged steel fundamental
+            { freq: 1479.98, amp: 0.032, dur: 1.15 }, // F#6 crystalline fifth
+            { freq: 1975.53, amp: 0.020, dur: 0.75 }  // B6 shimmer harmonic
+        ]
+        : [
+            { freq: 1318.51, amp: 0.018, dur: 0.42 },
+            { freq: 1975.53, amp: 0.011, dur: 0.35 }
+        ];
+
+    partials.forEach((p, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(p.freq, t + idx * 0.018);
+        gain.gain.setValueAtTime(0.0005, t + idx * 0.018);
+        gain.gain.linearRampToValueAtTime(p.amp, t + idx * 0.018 + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0004, t + idx * 0.018 + p.dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t + idx * 0.018);
+        osc.stop(t + idx * 0.018 + p.dur + 0.03);
+    });
 }
 
 function playHoverSound() {
@@ -113,27 +252,52 @@ function playStartSwell() {
     osc.stop(t + 1.55);
 }
 
-function playTransitionSound() {
+// Cinematic exit hit: deep sub-bass impact + airy shimmer tail, while the master bus closes down
+function playCinematicImpact() {
     if (!audioCtx || isMuted) return;
     if (audioCtx.state === 'suspended') audioCtx.resume();
     const t = audioCtx.currentTime;
 
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(740, t);
-    osc.frequency.exponentialRampToValueAtTime(14, t + 0.46);
-    gain.gain.setValueAtTime(0.35, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.46);
-
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(82, t);
+    osc.frequency.exponentialRampToValueAtTime(30, t + 1.4);
+    gain.gain.setValueAtTime(0.0005, t);
+    gain.gain.linearRampToValueAtTime(0.30, t + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0005, t + 1.6);
     osc.connect(gain);
     gain.connect(audioCtx.destination);
     osc.start(t);
-    osc.stop(t + 0.48);
+    osc.stop(t + 1.65);
+
+    if (noiseBuffer) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const bp = audioCtx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 0.8;
+        bp.frequency.setValueAtTime(2400, t);
+        bp.frequency.exponentialRampToValueAtTime(600, t + 1.1);
+        const ng = audioCtx.createGain();
+        ng.gain.setValueAtTime(0.0005, t);
+        ng.gain.linearRampToValueAtTime(0.05, t + 0.05);
+        ng.gain.exponentialRampToValueAtTime(0.0005, t + 1.1);
+        src.connect(bp);
+        bp.connect(ng);
+        ng.connect(audioCtx.destination);
+        src.start(t);
+        src.stop(t + 1.15);
+    }
+
+    if (masterFocusFilter) {
+        masterFocusFilter.frequency.setTargetAtTime(160, t, 0.18);
+    }
 }
 
 function startBackgroundDrone() {
     if (!audioCtx) return;
+    const outTarget = masterFocusFilter || audioCtx.destination;
 
     // Sub-bass abyssal room tone
     const osc = audioCtx.createOscillator();
@@ -146,7 +310,7 @@ function startBackgroundDrone() {
     gain.gain.value = 0.08;
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(audioCtx.destination);
+    gain.connect(outTarget);
     osc.start();
 
     // Spatial magnetic resonance layer (silent at rest; shimmers softly when disturbing monoliths)
@@ -169,7 +333,7 @@ function startBackgroundDrone() {
     resOscA.connect(abyssResonanceFilter);
     resOscB.connect(abyssResonanceFilter);
     abyssResonanceFilter.connect(abyssResonanceGain);
-    abyssResonanceGain.connect(audioCtx.destination);
+    abyssResonanceGain.connect(outTarget);
 
     resOscA.start();
     resOscB.start();
@@ -197,13 +361,13 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020408);
 scene.fog = new THREE.FogExp2(0x020408, 0.031);
 
-const camera = new THREE.PerspectiveCamera(42, initW / initH, 0.1, 140);
+const camera = new THREE.PerspectiveCamera(isPortraitView() ? 52 : 42, initW / initH, 0.1, 140);
 camera.position.set(0, 1.48, 4.45);
 camera.setViewOffset(initW, initH, 0, 0, initW, initH);
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setSize(initW, initH);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+renderer.setPixelRatio(BASE_PIXEL_RATIO * QUALITY_TIERS[qualityTier]);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 // Keep renderer in linear HDR during EffectComposer passes; AAACinemaShader performs exact ACES Filmic + sRGB
@@ -274,14 +438,18 @@ try {
     console.warn('EnvMap fallback:', e);
 }
 
-// Single-Pass AAA Final Cinema Shader (Official ACES Filmic + sRGB + Anamorphic Vignette + Micro-Grain)
+// Single-Pass AAA Final Cinema Shader (Optical Rack-Focus Bokeh + Anamorphic Streak + ACES Filmic + sRGB + Grain)
 const AAACinemaShader = {
     uniforms: {
         tDiffuse: { value: null },
         uTime: { value: 0 },
         uExposure: { value: 1.03 },
         uVignette: { value: 0.50 },
-        uGrain: { value: 0.020 }
+        uGrain: { value: 0.020 },
+        uFocusBlur: { value: 0.0 },
+        uFocusCenter: { value: new THREE.Vector2(0.65, 0.50) },
+        uAspect: { value: initW / Math.max(1, initH) },
+        uStreak: { value: 0.08 }
     },
     vertexShader: `
         varying vec2 vUv;
@@ -296,6 +464,10 @@ const AAACinemaShader = {
         uniform float uExposure;
         uniform float uVignette;
         uniform float uGrain;
+        uniform float uFocusBlur;
+        uniform vec2 uFocusCenter;
+        uniform float uAspect;
+        uniform float uStreak;
         varying vec2 vUv;
 
         float hash(vec2 p) {
@@ -346,6 +518,39 @@ const AAACinemaShader = {
             float b = texture2D(tDiffuse, vUv - caOffset).b;
             vec3 hdrColor = max(vec3(r, g, b), vec3(0.0));
 
+            // Optical Rack-Focus Bokeh (creamy background blur during close-ups while keeping hero subject tack-sharp)
+            if (uFocusBlur > 0.004) {
+                vec2 focusDelta = (vUv - uFocusCenter) * vec2(1.12, 0.90);
+                float coc = smoothstep(0.16, 0.60, length(focusDelta)) * uFocusBlur;
+                if (coc > 0.003) {
+                    vec2 rad = vec2(coc * 0.0065 / max(0.6, uAspect), coc * 0.0065);
+                    vec3 acc = hdrColor * 1.4;
+                    acc += texture2D(tDiffuse, vUv + vec2( 0.96,  0.28) * rad).rgb;
+                    acc += texture2D(tDiffuse, vUv + vec2(-0.74,  0.67) * rad).rgb;
+                    acc += texture2D(tDiffuse, vUv + vec2(-0.22, -0.97) * rad).rgb;
+                    acc += texture2D(tDiffuse, vUv + vec2( 0.82, -0.57) * rad).rgb;
+                    acc += texture2D(tDiffuse, vUv + vec2( 0.35,  0.52) * rad).rgb;
+                    acc += texture2D(tDiffuse, vUv + vec2(-0.58, -0.24) * rad).rgb;
+                    acc += texture2D(tDiffuse, vUv + vec2( 0.12, -0.55) * rad).rgb;
+                    acc += texture2D(tDiffuse, vUv + vec2(-0.36,  0.48) * rad).rgb;
+                    hdrColor = max(acc / 9.4, vec3(0.0));
+                }
+            }
+
+            // Delicate Anamorphic Horizontal Lens Streak (triggers ONLY on intense HDR emissive peaks > 1.18)
+            if (uStreak > 0.002) {
+                vec3 s1 = max(vec3(0.0), texture2D(tDiffuse, vUv + vec2( 0.011, 0.0)).rgb - vec3(1.18));
+                vec3 s2 = max(vec3(0.0), texture2D(tDiffuse, vUv + vec2(-0.011, 0.0)).rgb - vec3(1.18));
+                vec3 s3 = max(vec3(0.0), texture2D(tDiffuse, vUv + vec2( 0.026, 0.0)).rgb - vec3(1.18)) * 0.62;
+                vec3 s4 = max(vec3(0.0), texture2D(tDiffuse, vUv + vec2(-0.026, 0.0)).rgb - vec3(1.18)) * 0.62;
+                vec3 s5 = max(vec3(0.0), texture2D(tDiffuse, vUv + vec2( 0.046, 0.0)).rgb - vec3(1.18)) * 0.32;
+                vec3 s6 = max(vec3(0.0), texture2D(tDiffuse, vUv + vec2(-0.046, 0.0)).rgb - vec3(1.18)) * 0.32;
+                vec3 rawStreak = (s1 + s2 + s3 + s4 + s5 + s6) * 0.25;
+                // Subtle anamorphic cyan/crimson optical tint bias
+                vec3 tintedStreak = vec3(rawStreak.r * 0.95, rawStreak.g * 0.92, rawStreak.b * 1.28);
+                hdrColor += tintedStreak * uStreak;
+            }
+
             // Tone map HDR -> ACES Filmic -> sRGB
             vec3 col = linearToSRGB(applyACESFilmic(hdrColor));
 
@@ -389,6 +594,56 @@ const cinemaLensPass = new ShaderPass(AAACinemaShader);
 composer.addPass(renderScene);
 composer.addPass(bloomPass);
 composer.addPass(cinemaLensPass);
+
+// ADAPTIVE QUALITY GOVERNOR: drops render resolution if the device can't hold ~60 FPS, restores it when it can
+function applyQualityTier() {
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    const pr = BASE_PIXEL_RATIO * QUALITY_TIERS[qualityTier];
+    renderer.setPixelRatio(pr);
+    composer.setPixelRatio(pr);
+    composer.setSize(w, h);
+}
+applyQualityTier();
+
+let perfAccum = 0;
+let perfFrames = 0;
+let perfGoodWindows = 0;
+let perfCooldownUntil = 0;
+let perfLastUpgradeAt = -100;
+let perfMonitorReadyAt = Infinity; // armed once the loader & cold open have finished
+
+function updatePerformanceGovernor(rawDelta, time) {
+    if (time < perfMonitorReadyAt || document.hidden || rawDelta > 0.25) return;
+    perfAccum += rawDelta;
+    perfFrames++;
+    if (perfAccum < 1.5) return;
+
+    const fps = perfFrames / perfAccum;
+    perfAccum = 0;
+    perfFrames = 0;
+    if (time < perfCooldownUntil) return;
+
+    if (fps < 47 && qualityTier < QUALITY_TIERS.length - 1) {
+        // Struggling right after an upgrade: lock the ceiling so quality never oscillates
+        if (time - perfLastUpgradeAt < 9) qualityCeilingTier = qualityTier + 1;
+        qualityTier++;
+        applyQualityTier();
+        perfCooldownUntil = time + 2.0;
+        perfGoodWindows = 0;
+    } else if (fps > 57 && qualityTier > qualityCeilingTier) {
+        perfGoodWindows++;
+        if (perfGoodWindows >= 4) {
+            qualityTier--;
+            applyQualityTier();
+            perfLastUpgradeAt = time;
+            perfCooldownUntil = time + 3.0;
+            perfGoodWindows = 0;
+        }
+    } else {
+        perfGoodWindows = 0;
+    }
+}
 
 // ============================================================
 // 3. DUAL RED & BLUE CHIAROSCURO LIGHTING RIG
@@ -575,6 +830,13 @@ function createVolcanicObsidianMaps(size = 256) {
 
 const volcanicMaps = createVolcanicObsidianMaps(256);
 
+const floorWaveUniforms = {
+    uWaveOrigin: { value: new THREE.Vector2(0, 0) },
+    uWaveRadius: { value: 0.0 },
+    uWaveAlpha: { value: 0.0 },
+    uWaveColor: { value: new THREE.Color(0x38BDF8) }
+};
+
 const floorGeo = new THREE.CircleGeometry(34, 64);
 const floorMat = new THREE.MeshStandardMaterial({
     color: 0x050913,
@@ -587,6 +849,50 @@ const floorMat = new THREE.MeshStandardMaterial({
     metalness: 0.62,
     envMapIntensity: 0.56
 });
+floorMat.customProgramCacheKey = () => 'volcanic-obsidian-wave-v1';
+floorMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWaveOrigin = floorWaveUniforms.uWaveOrigin;
+    shader.uniforms.uWaveRadius = floorWaveUniforms.uWaveRadius;
+    shader.uniforms.uWaveAlpha = floorWaveUniforms.uWaveAlpha;
+    shader.uniforms.uWaveColor = floorWaveUniforms.uWaveColor;
+
+    shader.vertexShader = shader.vertexShader
+        .replace(
+            '#include <common>',
+            `#include <common>
+            varying vec3 vFloorWorldPos;`
+        )
+        .replace(
+            '#include <project_vertex>',
+            `#include <project_vertex>
+            vFloorWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+        );
+
+    shader.fragmentShader = shader.fragmentShader
+        .replace(
+            '#include <common>',
+            `#include <common>
+            uniform vec2 uWaveOrigin;
+            uniform float uWaveRadius;
+            uniform float uWaveAlpha;
+            uniform vec3 uWaveColor;
+            varying vec3 vFloorWorldPos;`
+        )
+        .replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+            if (uWaveAlpha > 0.002) {
+                float dWave = abs(length(vFloorWorldPos.xz - uWaveOrigin) - uWaveRadius);
+                float band = 1.0 - smoothstep(0.0, 0.95, dWave);
+                float crest = 1.0 - smoothstep(0.0, 0.16, dWave);
+                // Highlight perturbed volcanic normal-map micro-ridges as the energy wave sweeps past
+                float microRidge = clamp((1.0 - clamp(dot(normal, geometryNormal), 0.0, 1.0)) * 32.0, 0.0, 1.35);
+                float ridgeCatch = 0.42 + microRidge;
+                totalEmissiveRadiance += uWaveColor * (band * 0.42 * ridgeCatch + crest * 0.62) * uWaveAlpha;
+            }`
+        );
+};
+
 const obsidianFloor = new THREE.Mesh(floorGeo, floorMat);
 obsidianFloor.rotation.x = -Math.PI / 2;
 obsidianFloor.position.y = -0.11;
@@ -621,20 +927,82 @@ upperPlinth.position.y = -0.025;
 upperPlinth.receiveShadow = true;
 scene.add(upperPlinth);
 
-const seamGeo = new THREE.RingGeometry(1.48, 1.505, 6);
-const seamMat = new THREE.MeshBasicMaterial({
-    color: 0x38BDF8,
+// LIVING RUNIC SANCTUARY PEDESTAL SHADER (Connects Sword in the Stone -> Knight's Stance)
+const runicAltarGeo = new THREE.CircleGeometry(1.46, 6);
+const runicAltarMat = new THREE.ShaderMaterial({
+    uniforms: {
+        uTime: { value: 0 },
+        uIntensity: { value: 0.22 },
+        uCrimsonMix: { value: 0.0 },
+        uSwordBoost: { value: 0.0 }
+    },
+    vertexShader: `
+        varying vec2 vLocalXZ;
+        void main() {
+            // CircleGeometry lies in XY; after -PI/2 X-rotation, local (x, -y) maps to world (x, z)
+            vLocalXZ = vec2(position.x, -position.y);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+    `,
+    fragmentShader: `
+        uniform float uTime;
+        uniform float uIntensity;
+        uniform float uCrimsonMix;
+        uniform float uSwordBoost;
+        varying vec2 vLocalXZ;
+
+        void main() {
+            float r = length(vLocalXZ);
+            float ang = atan(vLocalXZ.y, vLocalXZ.x);
+
+            // Outer & inner broken astrolabe sanctuary rings
+            float outerRing = (1.0 - smoothstep(0.0, 0.024, abs(r - 1.32)))
+                            * smoothstep(0.10, 0.55, sin(ang * 6.0 + 0.5) * 0.5 + 0.5);
+            float midRing   = (1.0 - smoothstep(0.0, 0.018, abs(r - 0.94)))
+                            * smoothstep(0.22, 0.72, cos(ang * 3.0 - uTime * 0.25) * 0.5 + 0.5);
+            float knightRing = (1.0 - smoothstep(0.0, 0.016, abs(r - 0.44)))
+                             * smoothstep(0.15, 0.68, sin(ang * 8.0 - uTime * 0.4) * 0.5 + 0.5);
+
+            // Sacred geometric radial ley-lines (6-fold symmetry)
+            float spokeSin = abs(sin(ang * 3.0));
+            float spokes = (1.0 - smoothstep(0.0, 0.022, spokeSin * max(0.25, r)))
+                         * smoothstep(0.38, 0.52, r) * (1.0 - smoothstep(1.22, 1.34, r)) * 0.55;
+
+            // Direct energy conduit flowing from Sword in the Stone (-0.76, 0.35) to Knight center (0, 0)
+            vec2 swordAnchor = vec2(-0.76, 0.35);
+            float swordRadial = length(vLocalXZ - swordAnchor);
+            float swordHalo = (1.0 - smoothstep(0.0, 0.020, abs(swordRadial - 0.26)))
+                            * (0.65 + uSwordBoost * 0.9);
+
+            vec2 seg = -swordAnchor;
+            float segLenSq = dot(seg, seg);
+            float tProj = clamp(dot(vLocalXZ - swordAnchor, seg) / segLenSq, 0.0, 1.0);
+            vec2 closest = swordAnchor + seg * tProj;
+            float dConduit = length(vLocalXZ - closest);
+            float flowPulse = 0.45 + 0.55 * sin(tProj * 9.0 - uTime * (2.4 + uSwordBoost * 2.5));
+            float conduit = (1.0 - smoothstep(0.0, 0.022, dConduit)) * flowPulse * (0.65 + uSwordBoost * 0.85);
+
+            float pattern = clamp(outerRing + midRing + knightRing + spokes + swordHalo + conduit, 0.0, 1.0);
+            float edgeFade = 1.0 - smoothstep(1.34, 1.45, r);
+
+            vec3 cyanRune = vec3(0.12, 0.76, 1.00);
+            vec3 crimsonRune = vec3(1.00, 0.18, 0.03);
+            vec3 col = mix(cyanRune, crimsonRune, uCrimsonMix);
+
+            float alpha = pattern * edgeFade * uIntensity;
+            gl_FragColor = vec4(col * (1.15 + uSwordBoost * 0.55), alpha);
+        }
+    `,
     transparent: true,
-    opacity: 0.22,
+    depthWrite: false,
     side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
+    blending: THREE.AdditiveBlending
 });
-const altarSeam = new THREE.Mesh(seamGeo, seamMat);
-altarSeam.rotation.x = -Math.PI / 2;
-altarSeam.rotation.z = Math.PI / 6;
-altarSeam.position.y = -0.038;
-scene.add(altarSeam);
+const runicAltarDisk = new THREE.Mesh(runicAltarGeo, runicAltarMat);
+runicAltarDisk.rotation.x = -Math.PI / 2;
+runicAltarDisk.rotation.z = Math.PI / 6;
+runicAltarDisk.position.y = 0.003;
+scene.add(runicAltarDisk);
 
 const pulseRingGeo = new THREE.RingGeometry(1.2, 1.28, 64);
 const pulseRingMat = new THREE.MeshBasicMaterial({
@@ -651,9 +1019,16 @@ pulseRing.position.y = -0.10;
 scene.add(pulseRing);
 
 let pulseProgress = 1;
-function triggerFloorPulse(hexColor = 0x38BDF8) {
+let floorWaveProgress = 1;
+function triggerFloorPulse(hexColor = 0x38BDF8, originX = 0, originZ = 0) {
     pulseRingMat.color.setHex(hexColor);
+    pulseRing.position.x = originX;
+    pulseRing.position.z = originZ;
     pulseProgress = 0;
+
+    floorWaveUniforms.uWaveColor.value.setHex(hexColor);
+    floorWaveUniforms.uWaveOrigin.value.set(originX, originZ);
+    floorWaveProgress = 0;
 }
 
 // Overhead Volumetric Light Shaft (Silky Fresnel Cone — subtle atmospheric presence without glare)
@@ -835,6 +1210,115 @@ const particleMat = new THREE.ShaderMaterial({
 });
 
 scene.add(new THREE.Points(particleGeo, particleMat));
+
+// 5B) FOREGROUND OUT-OF-FOCUS LENS BOKEH DUST (3-Plane Cinema Depth: Foreground / Midground / Abyss)
+const FG_BOKEH_COUNT = 20;
+const fgPositions = new Float32Array(FG_BOKEH_COUNT * 3);
+const fgSeeds = new Float32Array(FG_BOKEH_COUNT * 3);
+for (let i = 0; i < FG_BOKEH_COUNT; i++) {
+    fgPositions[i * 3] = (Math.random() - 0.5) * 4.8;
+    fgPositions[i * 3 + 1] = 0.25 + Math.random() * 2.45;
+    fgPositions[i * 3 + 2] = 1.85 + Math.random() * 2.15; // Between hero and camera lens
+    fgSeeds[i * 3] = 0.12 + Math.random() * 0.22; // Drift speed
+    fgSeeds[i * 3 + 1] = Math.random() * 6.283;    // Phase & tint seed
+    fgSeeds[i * 3 + 2] = 36.0 + Math.random() * 44.0; // Large soft out-of-focus aperture disc
+}
+const fgBokehGeo = new THREE.BufferGeometry();
+fgBokehGeo.setAttribute('position', new THREE.BufferAttribute(fgPositions, 3));
+fgBokehGeo.setAttribute('aSeed', new THREE.BufferAttribute(fgSeeds, 3));
+
+const fgBokehMat = new THREE.ShaderMaterial({
+    uniforms: {
+        uTime: { value: 0 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.65) },
+        uParallax: { value: new THREE.Vector2(0, 0) },
+        uOpacityScale: { value: 1.0 }
+    },
+    vertexShader: `
+        uniform float uTime;
+        uniform float uPixelRatio;
+        uniform vec2 uParallax;
+        attribute vec3 aSeed;
+        varying float vAlpha;
+        varying float vWarmth;
+
+        void main() {
+            vec3 pos = position;
+            float phs = aSeed.y;
+            pos.x += sin(uTime * aSeed.x + phs) * 0.28 - uParallax.x * 0.26;
+            pos.y += cos(uTime * aSeed.x * 0.8 + phs) * 0.20 - uParallax.y * 0.16;
+
+            vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+            float nearDist = max(0.35, -mvPos.z);
+            gl_PointSize = clamp(aSeed.z * uPixelRatio * (1.25 / nearDist), 10.0, 84.0);
+            // Fade softly if too close to near clip plane
+            float depthFade = smoothstep(0.45, 1.35, nearDist);
+            vAlpha = (0.032 + 0.028 * sin(uTime * 0.65 + phs)) * depthFade;
+            vWarmth = step(3.4, phs);
+            gl_Position = projectionMatrix * mvPos;
+        }
+    `,
+    fragmentShader: `
+        uniform float uOpacityScale;
+        varying float vAlpha;
+        varying float vWarmth;
+
+        void main() {
+            float d = length(gl_PointCoord - vec2(0.5));
+            if (d > 0.5) discard;
+            // Authentic soft cinema lens aperture bokeh disc (gentle center + subtle optical rim)
+            float softDisc = 1.0 - smoothstep(0.28, 0.50, d);
+            float apertureRim = smoothstep(0.20, 0.40, d) * (1.0 - smoothstep(0.40, 0.50, d)) * 0.45;
+            vec3 coolBokeh = vec3(0.42, 0.76, 1.0);
+            vec3 warmBokeh = vec3(1.0, 0.34, 0.14);
+            vec3 col = mix(coolBokeh, warmBokeh, vWarmth);
+            gl_FragColor = vec4(col, (softDisc * 0.75 + apertureRim) * vAlpha * uOpacityScale);
+        }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+});
+scene.add(new THREE.Points(fgBokehGeo, fgBokehMat));
+
+// 5C) DIEGETIC SWORD RELIC SPARK BURST (Triggered on Sword Inspect Click)
+const SPARK_COUNT = 28;
+const sparkPosArr = new Float32Array(SPARK_COUNT * 3);
+const sparkStates = [];
+for (let i = 0; i < SPARK_COUNT; i++) {
+    sparkPosArr[i * 3 + 1] = -99;
+    sparkStates.push({ x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1 });
+}
+const sparkGeo = new THREE.BufferGeometry();
+const sparkPosAttr = new THREE.BufferAttribute(sparkPosArr, 3);
+sparkPosAttr.setUsage(THREE.DynamicDrawUsage);
+sparkGeo.setAttribute('position', sparkPosAttr);
+
+const sparkMat = new THREE.PointsMaterial({
+    color: 0x7CE4FF,
+    size: 0.065,
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+});
+scene.add(new THREE.Points(sparkGeo, sparkMat));
+
+function triggerSwordSparkBurst() {
+    for (let i = 0; i < SPARK_COUNT; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 0.35 + Math.random() * 0.95;
+        const st = sparkStates[i];
+        st.x = -0.76 + (Math.random() - 0.5) * 0.18;
+        st.y = 0.42 + Math.random() * 0.36;
+        st.z = 0.35 + (Math.random() - 0.5) * 0.18;
+        st.vx = Math.cos(ang) * spd;
+        st.vy = 1.15 + Math.random() * 1.75;
+        st.vz = Math.sin(ang) * spd;
+        st.maxLife = 0.65 + Math.random() * 0.55;
+        st.life = st.maxLife;
+    }
+}
 
 // ============================================================
 // 6. FRACTURED MEGALITHIC ARCHITECTURE, KINTSUGI FISSURES,
@@ -1346,12 +1830,13 @@ const mousePrev = new THREE.Vector2(0, 0);
 let pointerSpeed = 0;
 let hasPointerMoved = false;
 
-const onMouseMove = (event) => {
+// Pointer Events cover mouse, touch and pen with a single code path
+const onPointerMove = (event) => {
     hasPointerMoved = true;
     mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
     mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
 };
-window.addEventListener('mousemove', onMouseMove);
+window.addEventListener('pointermove', onPointerMove, { passive: true });
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -1377,8 +1862,49 @@ controls.addEventListener('end', () => {
 let targetCameraOffsetX = 0;
 let currentCameraOffsetX = 0;
 
+// Cold Open Establishing Shot coordinates -> Resting Title Frame
+const coldOpenStartPos = new THREE.Vector3(0.30, 0.90, 5.75);
+const coldOpenStartTarget = new THREE.Vector3(0.0, 1.06, 0.0);
 const baseCameraPos = new THREE.Vector3(0, 1.48, 4.45);
 const baseTargetPos = new THREE.Vector3(0, 0.90, 0);
+
+// Reduced motion: skip the cold-open camera glide (lights still fade up gently)
+if (prefersReducedMotion) {
+    coldOpenStartPos.copy(baseCameraPos);
+    coldOpenStartTarget.copy(baseTargetPos);
+}
+camera.position.copy(coldOpenStartPos);
+controls.target.copy(coldOpenStartTarget);
+
+// MENU LIGHTING MOODS: each menu option re-lights the sanctuary (no extra UI needed)
+const MENU_MOODS = {
+    neutral:  { red: 1.00, blue: 1.00, key: 1.00, bgRed: 1.00, bgCyan: 1.00, crimson: 0.00, sword: 1.00, reveal: 1.00, keyColor: new THREE.Color(0xE4F0FF) },
+    // START: the forge awakens — crimson dominance, warm key
+    start:    { red: 1.28, blue: 0.62, key: 0.92, bgRed: 1.25, bgCyan: 0.62, crimson: 0.68, sword: 0.85, reveal: 1.00, keyColor: new THREE.Color(0xFFE3D6) },
+    // CONTROLS: cold steel — electric blue, the sword relic glows
+    controls: { red: 0.50, blue: 1.32, key: 0.95, bgRed: 0.55, bgCyan: 1.30, crimson: 0.00, sword: 1.55, reveal: 0.85, keyColor: new THREE.Color(0xCFE4FF) },
+    // ARCHIVE: silver portrait light — neutral, brighter key on the knight
+    archive:  { red: 0.72, blue: 0.78, key: 1.28, bgRed: 0.70, bgCyan: 0.74, crimson: 0.14, sword: 0.90, reveal: 1.35, keyColor: new THREE.Color(0xF5F8FF) }
+};
+const moodState = { red: 1, blue: 1, key: 1, bgRed: 1, bgCyan: 1, crimson: 0, sword: 1, reveal: 1 };
+const _moodKeyColor = new THREE.Color(0xE4F0FF);
+
+let isColdOpenActive = false;
+let coldOpenStartTime = 0;
+let coldOpenLightFactor = 0.10;
+const COLD_OPEN_DURATION = 2.65;
+
+const _swordWorldCenter = new THREE.Vector3(-0.76, 0.55, 0.35);
+const _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.11);
+const _groundHitPt = new THREE.Vector3();
+const _clickNdc = new THREE.Vector2();
+let pointerDownX = 0;
+let pointerDownY = 0;
+let isHoveringSword = false;
+let swordHoverBoost = 0;
+let lastSwordChimeTime = -10;
+let targetFocusBlur = 0.0;
+const targetFocusCenter = new THREE.Vector2(0.65, 0.50);
 
 const HOVER_FRAMES = {
     start:    { pos: new THREE.Vector3(0.0, 1.48, 4.30),   target: new THREE.Vector3(0.0, 0.92, 0.0) },
@@ -1407,6 +1933,12 @@ const onWindowResize = () => {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
     camera.aspect = w / h;
+    camera.fov = isPortraitView() ? 52 : 42;
+    cinemaLensPass.uniforms.uAspect.value = w / Math.max(1, h);
+    // Re-frame the subject if the device rotates between portrait and landscape
+    if (isMenuActive && !isTransitioningToScene) {
+        targetCameraOffsetX = isPanelOpen ? panelOffsetX() : (isMenuHidden ? 0.0 : menuOffsetX());
+    }
     camera.setViewOffset(w, h, w * currentCameraOffsetX, 0, w, h);
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
@@ -1426,6 +1958,10 @@ function dismissLoader() {
     loaderScreen.dataset.dismissed = 'true';
     setTimeout(() => {
         loaderScreen.style.opacity = '0';
+        // Launch 2.65s Cold Open camera glide & chiaroscuro light awakening right as loader fades
+        isColdOpenActive = true;
+        coldOpenStartTime = clock.getElapsedTime();
+        perfMonitorReadyAt = coldOpenStartTime + COLD_OPEN_DURATION + 1.0;
         setTimeout(() => {
             loaderScreen.style.display = 'none';
         }, 500);
@@ -1581,16 +2117,17 @@ function startMenuSequence() {
         bgMusic.play().catch(() => {});
         let vol = 0;
         const fadeInterval = setInterval(() => {
-            if (vol < 0.4) {
+            const cap = isMusicRoutedToWebAudio ? 0.40 : targetMusicBaseVol;
+            if (vol < cap) {
                 vol += 0.02;
-                bgMusic.volume = Math.min(vol, 0.4);
+                bgMusic.volume = Math.min(vol, cap);
             } else {
                 clearInterval(fadeInterval);
             }
         }, 100);
     }
 
-    targetCameraOffsetX = 0.18;
+    targetCameraOffsetX = menuOffsetX();
     cinematicCameraPos.copy(HOVER_FRAMES.start.pos);
     cinematicTargetPos.copy(HOVER_FRAMES.start.target);
 
@@ -1614,11 +2151,14 @@ function closeCurrentPanel() {
     isPanelOpen = false;
     document.body.classList.remove('panel-open');
     hideAllPanels();
+    setAudioPanelFocus(false);
+    playCameraWhoosh(false);
+    targetFocusBlur = 0.0;
 
     mainMenu.style.opacity = '1';
     mainMenu.style.pointerEvents = 'all';
 
-    targetCameraOffsetX = 0.18;
+    targetCameraOffsetX = menuOffsetX();
     const activeAction = menuItems[currentIndex]?.dataset.action || 'start';
     const frame = HOVER_FRAMES[activeAction] || HOVER_FRAMES.start;
     cinematicCameraPos.copy(frame.pos);
@@ -1685,46 +2225,43 @@ function executeCurrentAction() {
             walkAction.crossFadeFrom(idleAction, 0.45, true);
         }
 
+        // CINEMATIC EXIT: light swell -> soft whiteout -> cut to black -> load the next scene
+        const fadeEl = ensureCinemaFade();
+        fadeEl.classList.remove('flash', 'black');
         setTimeout(() => {
-            playTransitionSound();
-            document.body.classList.add('glitching');
-
-            setTimeout(() => {
-                document.body.classList.remove('glitching');
-                document.querySelector('main').classList.add('power-off');
-            }, 150);
-        }, 1500);
-
+            fadeEl.classList.add('flash');
+            playCinematicImpact();
+        }, 1350);
         setTimeout(() => {
-            document.getElementById('loading-text').textContent = 'SYSTEM OVERRIDE // ENTERING STUDIO...';
-            const logoLoader = document.querySelector('.logo-loader-container');
-            if (logoLoader) logoLoader.style.display = 'none';
-            loaderScreen.style.backgroundColor = 'black';
-            loaderScreen.style.display = 'flex';
-            loaderScreen.style.opacity = '1';
-        }, 1800);
-
+            fadeEl.classList.add('black');
+        }, 1950);
         setTimeout(() => {
             window.location.href = 'scene.html';
-        }, 2750);
+        }, 2700);
 
     } else if (action === 'controls' || action === 'archive') {
         isPanelOpen = true;
         document.body.classList.add('panel-open');
+        setAudioPanelFocus(true);
         playConfirmSound();
+        playCameraWhoosh(true);
+        targetFocusBlur = 1.0;
 
         mainMenu.style.opacity = '0';
         mainMenu.style.pointerEvents = 'none';
 
         // Shift 3D subject cleanly to right half so left-side minimalist typography floats in open space
-        targetCameraOffsetX = -0.18;
+        targetCameraOffsetX = panelOffsetX();
+        const portrait = isPortraitView();
 
         if (action === 'controls') {
             if (panels.controls) panels.controls.classList.add('visible');
+            targetFocusCenter.set(portrait ? 0.5 : 0.64, portrait ? 0.62 : 0.46);
             cinematicCameraPos.set(-1.35, 0.85, 2.35);
             cinematicTargetPos.set(-0.42, 0.62, 0.15);
         } else if (action === 'archive') {
             if (panels.archive) panels.archive.classList.add('visible');
+            targetFocusCenter.set(portrait ? 0.5 : 0.64, portrait ? 0.66 : 0.54);
             cinematicCameraPos.set(0.38, 1.58, 1.78);
             cinematicTargetPos.set(0.0, 1.40, 0.0);
         }
@@ -1740,8 +2277,10 @@ let smoothedResonance = 0;
 function animate() {
     animFrameId = requestAnimationFrame(animate);
 
-    const delta = Math.min(clock.getDelta(), 0.05);
+    const rawDelta = clock.getDelta();
+    const delta = Math.min(rawDelta, 0.05);
     const time = clock.getElapsedTime();
+    updatePerformanceGovernor(rawDelta, time);
 
     cinemaLensPass.uniforms.uTime.value = time;
     kintsugiUniforms.uTime.value = time;
@@ -1829,6 +2368,21 @@ function animate() {
         shaftMat.uniforms.uOpacity.value = THREE.MathUtils.lerp(shaftMat.uniforms.uOpacity.value, 0.14, 0.04);
         particleMat.uniforms.uBoost.value = 1.0 + tElapsed * 2.4;
         kintsugiUniforms.uWarp.value = Math.min(1.8, tElapsed * 1.15);
+        cinemaLensPass.uniforms.uFocusBlur.value = THREE.MathUtils.lerp(cinemaLensPass.uniforms.uFocusBlur.value, 0.0, 0.08);
+        cinemaLensPass.uniforms.uStreak.value = THREE.MathUtils.lerp(cinemaLensPass.uniforms.uStreak.value, 0.24, 0.05);
+        // Exposure climbs into a soft whiteout that hands off seamlessly to the #cinema-fade overlay
+        const exposureTarget = tElapsed > 0.95 ? 2.4 : 1.03;
+        cinemaLensPass.uniforms.uExposure.value = THREE.MathUtils.lerp(cinemaLensPass.uniforms.uExposure.value, exposureTarget, 0.05);
+    }
+
+    // Cold Open light awakening curve (0.10 -> 1.0 over 2.65s after loader fade)
+    if (isColdOpenActive) {
+        const coProgress = Math.min(1.0, Math.max(0.0, (time - coldOpenStartTime) / COLD_OPEN_DURATION));
+        const coEase = 1.0 - Math.pow(1.0 - coProgress, 3);
+        coldOpenLightFactor = Math.max(coldOpenLightFactor, 0.10 + coEase * 0.90);
+        if (coProgress >= 1.0) isColdOpenActive = false;
+    } else if (isMenuActive) {
+        coldOpenLightFactor = THREE.MathUtils.lerp(coldOpenLightFactor, 1.0, 0.08);
     }
 
     if (isMenuActive) {
@@ -1839,11 +2393,11 @@ function animate() {
         } else if (!isUserDragging) {
             const sinceDrag = time - lastDragEndTime;
             if (lastDragEndTime === 0 || sinceDrag > 3.2) {
-                const px = hasPointerMoved ? mouseSmooth.x * 0.24 : 0;
-                const py = hasPointerMoved ? mouseSmooth.y * 0.12 : 0;
+                const px = hasPointerMoved ? mouseSmooth.x * 0.24 * motionScale : 0;
+                const py = hasPointerMoved ? mouseSmooth.y * 0.12 * motionScale : 0;
                 _desiredCamPos.set(
                     cinematicCameraPos.x + px,
-                    cinematicCameraPos.y + py + Math.sin(time * 0.75) * 0.035,
+                    cinematicCameraPos.y + py + Math.sin(time * 0.75) * 0.035 * motionScale,
                     cinematicCameraPos.z
                 );
                 camera.position.lerp(_desiredCamPos, 0.035);
@@ -1857,7 +2411,7 @@ function animate() {
         }
 
         if (isRevealLightActive && !isTransitioningToScene) {
-            const targetReveal = isPanelOpen ? 18.0 : 30.0;
+            const targetReveal = (isPanelOpen ? 18.0 : 30.0) * moodState.reveal;
             revealLight.intensity = THREE.MathUtils.lerp(revealLight.intensity, targetReveal, 0.03);
             const targetShaftOp = isPanelOpen
                 ? 0.007
@@ -1869,38 +2423,157 @@ function animate() {
             );
         }
     } else {
-        const px = hasPointerMoved ? mouseSmooth.x * 0.20 : 0;
-        const py = hasPointerMoved ? mouseSmooth.y * 0.09 : 0;
-        camera.position.x += (px - camera.position.x) * 0.03;
-        camera.position.y += (1.48 + py + Math.sin(time * 0.65) * 0.035 - camera.position.y) * 0.03;
+        const px = hasPointerMoved ? mouseSmooth.x * 0.20 * motionScale : 0;
+        const py = hasPointerMoved ? mouseSmooth.y * 0.09 * motionScale : 0;
+        if (isColdOpenActive) {
+            const coT = Math.min(1.0, Math.max(0.0, (time - coldOpenStartTime) / COLD_OPEN_DURATION));
+            const coEase = 1.0 - Math.pow(1.0 - coT, 3);
+            _desiredCamPos.lerpVectors(coldOpenStartPos, baseCameraPos, coEase);
+            _desiredCamPos.x += px * coEase;
+            _desiredCamPos.y += py * coEase;
+            camera.position.lerp(_desiredCamPos, 0.12);
+            controls.target.lerp(baseTargetPos, 0.08);
+        } else if (!isUserDragging) {
+            const targetZ = loaderScreen && loaderScreen.dataset.dismissed === 'true' ? baseCameraPos.z : coldOpenStartPos.z;
+            camera.position.x += (px - camera.position.x) * 0.03;
+            camera.position.y += (1.48 + py + Math.sin(time * 0.65) * 0.035 * motionScale - camera.position.y) * 0.03;
+            camera.position.z += (targetZ - camera.position.z) * 0.035;
+            controls.target.lerp(baseTargetPos, 0.05);
+        }
     }
+
+    // MENU LIGHTING MOODS: blend smoothly toward the selected option's lighting
+    const moodKey = (isMenuActive && !isTransitioningToScene)
+        ? (menuItems[currentIndex]?.dataset.action || 'start')
+        : 'neutral';
+    const mood = MENU_MOODS[moodKey] || MENU_MOODS.neutral;
+    const moodK = 1.0 - Math.exp(-delta * 2.4);
+    for (const k in moodState) {
+        moodState[k] += (mood[k] - moodState[k]) * moodK;
+    }
+    _moodKeyColor.lerp(mood.keyColor, moodK);
 
     if (!isTransitioningToScene) {
-        const panelDim = isPanelOpen ? 0.72 : 1.0;
-        const targetRed = (44.0 + Math.sin(time * 1.7) * 4.5) * panelDim;
-        const targetBlue = (48.0 + Math.cos(time * 1.4) * 4.0) * panelDim;
+        const panelDim = (isPanelOpen ? 0.72 : 1.0) * coldOpenLightFactor;
+        const targetRed = (44.0 + Math.sin(time * 1.7) * 4.5) * panelDim * moodState.red;
+        const targetBlue = (48.0 + Math.cos(time * 1.4) * 4.0) * panelDim * moodState.blue;
         redRimLight.intensity = THREE.MathUtils.lerp(redRimLight.intensity, targetRed, 0.06);
         blueRimLight.intensity = THREE.MathUtils.lerp(blueRimLight.intensity, targetBlue, 0.06);
+        keyLight.intensity = 26.0 * coldOpenLightFactor * moodState.key;
+        keyLight.color.copy(_moodKeyColor);
+        bgLightCyan.intensity = 145.0 * coldOpenLightFactor * moodState.bgCyan;
+        bgLightRed.intensity = 145.0 * coldOpenLightFactor * moodState.bgRed;
         bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, isPanelOpen ? 0.22 : 0.32, 0.05);
-        pointerLight.intensity = THREE.MathUtils.lerp(pointerLight.intensity, isPanelOpen ? 0.20 : 1.25, 0.08);
+        pointerLight.intensity = THREE.MathUtils.lerp(pointerLight.intensity, (isPanelOpen ? 0.20 : 1.25) * coldOpenLightFactor, 0.08);
+
+        // Smooth optical Rack-Focus & Anamorphic Streak transitions
+        const coldOpenBlur = isColdOpenActive ? (1.0 - coldOpenLightFactor) * 0.45 : 0.0;
+        const desiredBlur = Math.max(targetFocusBlur, coldOpenBlur);
+        cinemaLensPass.uniforms.uFocusBlur.value = THREE.MathUtils.lerp(
+            cinemaLensPass.uniforms.uFocusBlur.value,
+            desiredBlur,
+            0.055
+        );
+        cinemaLensPass.uniforms.uFocusCenter.value.lerp(targetFocusCenter, 0.08);
+        cinemaLensPass.uniforms.uStreak.value = THREE.MathUtils.lerp(
+            cinemaLensPass.uniforms.uStreak.value,
+            qualityTier >= 3 ? 0.0 : (isPanelOpen ? 0.025 : (0.075 + swordHoverBoost * 0.06)),
+            0.06
+        );
     }
 
-    const gemPulse = 1.35 + Math.sin(time * 2.3) * 0.30;
-    swordLight.intensity = 1.75 + Math.sin(time * 2.3) * 0.30;
+    // Diegetic Sword Hover Detection & Relic Spark Update
+    if (hasPointerMoved && !isTransitioningToScene) {
+        raycaster.setFromCamera(mouse, camera);
+        const distSqSword = raycaster.ray.distanceSqToPoint(_swordWorldCenter);
+        const nowHoverSword = distSqSword < 0.24 && !isPanelOpen;
+        if (nowHoverSword && !isHoveringSword && isMenuActive && (time - lastSwordChimeTime > 1.2)) {
+            playSwordResonanceChime(false);
+            lastSwordChimeTime = time;
+        }
+        isHoveringSword = nowHoverSword;
+        container.style.cursor = isHoveringSword ? 'pointer' : '';
+    } else if (isHoveringSword) {
+        isHoveringSword = false;
+        container.style.cursor = '';
+    }
+    swordHoverBoost += ((isHoveringSword ? 1.0 : 0.0) - swordHoverBoost) * Math.min(1.0, delta * 7.0);
+
+    let activeSparks = 0;
+    for (let i = 0; i < SPARK_COUNT; i++) {
+        const sp = sparkStates[i];
+        if (sp.life > 0) {
+            sp.life -= delta;
+            sp.x += sp.vx * delta + Math.sin(time * 6.0 + i) * 0.005;
+            sp.y += sp.vy * delta;
+            sp.z += sp.vz * delta + Math.cos(time * 5.5 + i) * 0.005;
+            sp.vx *= 0.96;
+            sp.vz *= 0.96;
+            sparkPosArr[i * 3] = sp.x;
+            sparkPosArr[i * 3 + 1] = sp.y;
+            sparkPosArr[i * 3 + 2] = sp.z;
+            activeSparks++;
+        } else {
+            sparkPosArr[i * 3 + 1] = -99;
+        }
+    }
+    if (activeSparks > 0 || sparkMat.opacity > 0.01) {
+        sparkPosAttr.needsUpdate = true;
+        sparkMat.opacity = activeSparks > 0 ? 0.88 : 0.0;
+    }
+
+    const gemPulse = 1.35 + Math.sin(time * 2.3) * 0.30 + swordHoverBoost * 1.15;
+    swordLight.intensity = (1.75 + Math.sin(time * 2.3) * 0.30 + swordHoverBoost * 1.45) * coldOpenLightFactor * moodState.sword;
     for (let i = 0; i < sapphireMaterials.length; i++) {
         sapphireMaterials[i].emissiveIntensity = gemPulse;
     }
-    seamMat.opacity = (isMenuActive ? 0.28 : 0.14) + Math.sin(time * 2.0) * 0.05;
+
+    // Living Runic Sanctuary Pedestal Update (shifts cyan -> crimson on START EXPERIENCE focus/climax)
+    runicAltarMat.uniforms.uTime.value = time;
+    runicAltarMat.uniforms.uSwordBoost.value = swordHoverBoost;
+    const desiredCrimson = isTransitioningToScene ? 1.0 : moodState.crimson;
+    runicAltarMat.uniforms.uCrimsonMix.value = THREE.MathUtils.lerp(
+        runicAltarMat.uniforms.uCrimsonMix.value,
+        desiredCrimson,
+        0.045
+    );
+    const desiredAltarInt = isTransitioningToScene
+        ? 0.85
+        : ((isMenuActive ? (isPanelOpen ? 0.18 : 0.38) : 0.16) + Math.sin(time * 1.9) * 0.04 + swordHoverBoost * 0.22) * coldOpenLightFactor;
+    runicAltarMat.uniforms.uIntensity.value = THREE.MathUtils.lerp(
+        runicAltarMat.uniforms.uIntensity.value,
+        desiredAltarInt,
+        0.06
+    );
 
     if (pulseProgress < 1) {
         pulseProgress = Math.min(pulseProgress + delta * 0.9, 1);
         const ease = 1 - Math.pow(1 - pulseProgress, 3);
         const s = 1.0 + ease * 8.5;
         pulseRing.scale.set(s, s, 1);
-        pulseRingMat.opacity = (1 - pulseProgress) * 0.55;
+        pulseRingMat.opacity = (1 - pulseProgress) * 0.45;
     } else {
         pulseRingMat.opacity = 0;
     }
+
+    // World-Space Obsidian Light Wave across wet volcanic ridges
+    if (floorWaveProgress < 1) {
+        floorWaveProgress = Math.min(floorWaveProgress + delta * 0.72, 1);
+        const wEase = 1 - Math.pow(1 - floorWaveProgress, 2.4);
+        floorWaveUniforms.uWaveRadius.value = 0.35 + wEase * 15.5;
+        floorWaveUniforms.uWaveAlpha.value = Math.sin(floorWaveProgress * Math.PI) * (1.0 - floorWaveProgress * 0.55) * 0.95;
+    } else {
+        floorWaveUniforms.uWaveAlpha.value = 0.0;
+    }
+
+    // Foreground Lens Bokeh Dust Update
+    fgBokehMat.uniforms.uTime.value = time;
+    fgBokehMat.uniforms.uParallax.value.copy(mouseSmooth);
+    fgBokehMat.uniforms.uOpacityScale.value = THREE.MathUtils.lerp(
+        fgBokehMat.uniforms.uOpacityScale.value,
+        (isPanelOpen ? 0.32 : 1.0) * coldOpenLightFactor,
+        0.05
+    );
 
     pointerLight.position.x += (mouseSmooth.x * 5.5 - pointerLight.position.x) * 0.1;
     pointerLight.position.y += (mouseSmooth.y * 5.5 - pointerLight.position.y) * 0.1;
@@ -2073,7 +2746,7 @@ if (toggleMenuBtn) {
         } else {
             menuContainer.classList.add('visible');
             if (hiddenLine) hiddenLine.style.display = 'none';
-            targetCameraOffsetX = 0.18;
+            targetCameraOffsetX = menuOffsetX();
         }
     });
 }
@@ -2107,17 +2780,87 @@ const onKeyDown = (e) => {
 };
 window.addEventListener('keydown', onKeyDown);
 
-const onMouseDown = (e) => {
+let suppressNextPointerUp = false;
+
+// Touch has no hover: when a finger lifts, ease parallax back to centre and drop the cursor field
+function releaseTouchPointer(e) {
+    if (e.pointerType !== 'mouse') {
+        mouse.set(0, 0);
+        hasPointerMoved = false;
+    }
+}
+
+const onPointerDown = (e) => {
+    pointerDownX = e.clientX;
+    pointerDownY = e.clientY;
     if (!isMenuActive) {
-        startMenuSequence();
-    } else if (isPanelOpen) {
+        // Browsers only unlock audio on mouse pointerdown; touch/pen must wait for pointerup
+        if (e.pointerType === 'mouse') {
+            startMenuSequence();
+            suppressNextPointerUp = true;
+        }
+        return;
+    }
+    if (isPanelOpen) {
         if (e.target.closest('a') || e.target.closest('button') || e.target.closest('#quick-actions')) {
             return;
         }
         closeCurrentPanel();
+        suppressNextPointerUp = true;
     }
 };
-window.addEventListener('mousedown', onMouseDown);
+window.addEventListener('pointerdown', onPointerDown);
+
+const onPointerUp = (e) => {
+    if (suppressNextPointerUp) {
+        suppressNextPointerUp = false;
+        releaseTouchPointer(e);
+        return;
+    }
+    if (!isMenuActive) {
+        if (!e.target.closest('#quick-actions')) startMenuSequence();
+        releaseTouchPointer(e);
+        return;
+    }
+    if (isPanelOpen || isTransitioningToScene
+        || e.target.closest('.menu-item') || e.target.closest('#quick-actions')
+        // Distinguish a clean tap/click (< 6px travel) from an OrbitControls camera drag
+        || Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 6) {
+        releaseTouchPointer(e);
+        return;
+    }
+
+    _clickNdc.set(
+        (e.clientX / window.innerWidth) * 2 - 1,
+        -(e.clientY / window.innerHeight) * 2 + 1
+    );
+    raycaster.setFromCamera(_clickNdc, camera);
+    // Fingers are less precise than a cursor: widen the sword hit radius on touch
+    const swordHitRadiusSq = e.pointerType === 'mouse' ? 0.24 : 0.36;
+    const hitSword = raycaster.ray.distanceSqToPoint(_swordWorldCenter) < swordHitRadiusSq;
+
+    if (hitSword) {
+        playSwordResonanceChime(true);
+        triggerSwordSparkBurst();
+        triggerFloorPulse(0x00D8FF, -0.76, 0.35);
+        swordHoverBoost = 1.65;
+        lastSwordChimeTime = clock.getElapsedTime();
+    } else if (raycaster.ray.intersectPlane(_groundPlane, _groundHitPt)) {
+        const hitR = Math.hypot(_groundHitPt.x, _groundHitPt.z);
+        if (hitR > 1.35 && hitR < 16.5) {
+            const waveHex = _groundHitPt.x > 0.6 ? 0xFF2600 : 0x00C8FF;
+            triggerFloorPulse(waveHex, _groundHitPt.x, _groundHitPt.z);
+        }
+    }
+    releaseTouchPointer(e);
+};
+window.addEventListener('pointerup', onPointerUp);
+
+// Back/forward cache: if the user returns from scene.html, reload instead of showing the faded-out exit frame
+const onPageShow = (e) => {
+    if (e.persisted) window.location.reload();
+};
+window.addEventListener('pageshow', onPageShow);
 
 menuItems.forEach((item, index) => {
     item.addEventListener('mouseenter', () => {
@@ -2139,10 +2882,12 @@ menuItems.forEach((item, index) => {
 
 window.__AAA_LANDING_CLEANUP__ = () => {
     cancelAnimationFrame(animFrameId);
-    window.removeEventListener('mousemove', onMouseMove);
+    window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('resize', onWindowResize);
     window.removeEventListener('keydown', onKeyDown);
-    window.removeEventListener('mousedown', onMouseDown);
+    window.removeEventListener('pointerdown', onPointerDown);
+    window.removeEventListener('pointerup', onPointerUp);
+    window.removeEventListener('pageshow', onPageShow);
     try { controls.dispose(); } catch (_) {}
     try { renderer.dispose(); } catch (_) {}
 };

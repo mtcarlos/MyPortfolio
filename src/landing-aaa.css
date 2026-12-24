@@ -233,3 +233,158 @@ main::after {
     color: #FFFFFF !important;
     text-shadow: 0 2px 16px rgba(0, 0, 0, 0.98), 0 1px 3px rgba(0, 0, 0, 1) !important;
 }
+
+
+/* ============================================================
+   Cinematic Exit: light swell -> soft whiteout -> cut to black
+   (overlay is created by landing-aaa.js on START EXPERIENCE)
+   ============================================================ */
+#cinema-fade {
+    position: fixed;
+    inset: 0;
+    z-index: 950;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(ellipse 70% 60% at 50% 46%,
+            rgba(240, 246, 255, 1) 0%,
+            rgba(196, 218, 255, 0.94) 34%,
+            rgba(70, 96, 150, 0.9) 72%,
+            rgba(10, 16, 30, 0.9) 100%);
+    transition: opacity 0.55s cubic-bezier(0.55, 0, 0.75, 0.3);
+}
+
+#cinema-fade::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: #000;
+    opacity: 0;
+    transition: opacity 0.65s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+#cinema-fade.flash {
+    opacity: 0.9;
+}
+
+#cinema-fade.black {
+    opacity: 1;
+}
+
+#cinema-fade.black::after {
+    opacity: 1;
+}
+
+/* ============================================================
+   Reduced Motion: keep fades, remove sliding / breathing motion
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+    .press-start-text {
+        animation: none !important;
+        opacity: 0.85 !important;
+    }
+
+    #menu-container,
+    #menu-container.visible {
+        transform: translateY(-50%) !important;
+    }
+
+    .info-panel,
+    .info-panel.visible {
+        transform: translateY(-50%) !important;
+    }
+
+    .info-row {
+        transform: none !important;
+    }
+}
+
+/* ============================================================
+   Portrait / Mobile Layout (matches isPortraitView() in JS: aspect < 0.9)
+   Menu centred at the bottom, cards rise from the bottom, scrim follows
+   ============================================================ */
+@media (max-aspect-ratio: 9/10) {
+    #menu-container {
+        top: auto !important;
+        bottom: 9vh !important;
+        right: 0 !important;
+        left: 0 !important;
+        align-items: center;
+        transform: translateY(24px) !important;
+    }
+
+    #menu-container.visible {
+        transform: translateY(0) !important;
+    }
+
+    nav {
+        align-items: center;
+        gap: 0.1rem !important;
+    }
+
+    .menu-item {
+        justify-content: center !important;
+        font-size: clamp(0.92rem, 4.2vw, 1.1rem) !important;
+        letter-spacing: 0.22em !important;
+        padding: 0.7rem 1rem !important;
+    }
+
+    .menu-item.active {
+        letter-spacing: 0.28em !important;
+        transform: scale(1) !important;
+    }
+
+    .menu-item::after {
+        top: auto;
+        bottom: 0.25rem;
+        right: 50%;
+        width: 28%;
+        height: 1px;
+        transform: translateX(50%) scaleX(0);
+        background: linear-gradient(90deg, transparent, rgba(248, 250, 252, 0.95), transparent);
+    }
+
+    .menu-item.active::after {
+        transform: translateX(50%) scaleX(1);
+    }
+
+    .info-panel {
+        top: auto !important;
+        bottom: 8vh !important;
+        left: 7% !important;
+        width: 86vw !important;
+        transform: translateY(14px) !important;
+    }
+
+    .info-panel.visible {
+        transform: translateY(0) !important;
+    }
+
+    .panel-header {
+        font-size: 1.2rem !important;
+        letter-spacing: 0.34em !important;
+        margin-bottom: 1.4rem !important;
+    }
+
+    .panel-body {
+        gap: 1.05rem !important;
+    }
+
+    main::before {
+        background: linear-gradient(0deg, rgba(2, 4, 10, 0.9) 0%, rgba(2, 4, 10, 0.62) 32%, rgba(2, 4, 10, 0) 62%);
+    }
+
+    main::after {
+        background: linear-gradient(0deg, rgba(2, 4, 10, 0.66) 0%, rgba(2, 4, 10, 0) 34%);
+    }
+
+    #quick-actions {
+        top: 1.4rem !important;
+        bottom: auto !important;
+        left: 1.4rem !important;
+    }
+
+    .press-start-text {
+        font-size: 0.86rem !important;
+        letter-spacing: 0.4em !important;
+    }
+}
